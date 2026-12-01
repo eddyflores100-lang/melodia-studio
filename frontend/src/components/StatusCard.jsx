@@ -1,0 +1,81 @@
+import React, { useState } from 'react'
+
+const STAGES = ['queued', 'planning', 'rendering', 'loudness', 'stems', 'mastering', 'midi', 'encoding', 'completed']
+
+export default function StatusCard({ track, t, onRetry }) {
+  const [showLyrics, setShowLyrics] = useState(false)
+  if (!track) return null
+
+  const cur = STAGES.indexOf(track.stage)
+  const failed = track.status === 'failed'
+  const requested = {
+    queued: true, planning: true, rendering: true, completed: true, encoding: true,
+    loudness: track.want_loudness !== false,
+    stems: !!track.want_stems,
+    mastering: !!track.want_mastering,
+    midi: !!track.want_midi,
+  }
+
+  return (
+    <section className="panel status">
+      <div className="status-head">
+        <h2>{failed ? `⚠ ${t('failed')}` : `${t('yourIdea')}`}</h2>
+        <span className="progress-num">{track.progress}%</span>
+      </div>
+
+      <div className="progressbar">
+        <div className={'progressbar-fill' + (failed ? ' fail' : '')} style={{ width: `${Math.max(3, track.progress)}%` }} />
+      </div>
+
+      <ol className="stages">
+        {STAGES.map((s, i) => {
+          if (!requested[s]) {
+            return (
+              <li key={s} className="skip" title="no solicitado / not requested">
+                <span className="dot">–</span>
+                {t(`stage_${s}`)}
+              </li>
+            )
+          }
+          return (
+            <li key={s} className={i < cur ? 'done' : i === cur ? (failed ? 'fail' : 'active') : 'pending'}>
+              <span className="dot">{i < cur ? '✓' : i === cur ? (failed ? '✕' : '•') : ''}</span>
+              {t(`stage_${s}`)}
+            </li>
+          )
+        })}
+      </ol>
+
+      {failed && track.error && (
+        <div className="error-box">
+          {t('errorLabel')}: {track.error}
+          <button className="btn ghost small" onClick={onRetry}>↺ {t('retry')}</button>
+        </div>
+      )}
+
+      {track.title && (
+        <div className="trackmeta">
+          <h3>{track.title}</h3>
+          <div className="badges">
+            <span className="badge">{t('badges.bpm')} {track.bpm}</span>
+            <span className="badge">{t('badges.key')} {track.key}</span>
+            <span className="badge">{t('badges.engine')} {track.engine}</span>
+            <span className="badge">{t('badges.planner')} {t(`planner_${track.planner}`) || track.planner}</span>
+            {track.want_mastering && <span className="badge accent">{t('mastered')}</span>}
+            {track.want_midi && <span className="badge accent">{t('midi')}</span>}
+            {track.want_stems && <span className="badge accent">{t('stems')}</span>}
+          </div>
+        </div>
+      )}
+
+      {track.lyrics && (
+        <div className="lyrics">
+          <button className="btn ghost small" onClick={() => setShowLyrics(!showLyrics)}>
+            {showLyrics ? t('hideLyrics') : t('showLyrics')}
+          </button>
+          {showLyrics && <pre>{track.lyrics}</pre>}
+        </div>
+      )}
+    </section>
+  )
+}

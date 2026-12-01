@@ -1,0 +1,15 @@
+# OPTIONAL pro post-production extras (heavy: pull torch/tensorflow).
+# The pipeline auto-detects them and skips gracefully when missing.
+#
+#   pip install -r requirements-extras.txt
+#
+# pyloudnorm + soundfile  -> true EBU R128 loudness normalisation
+pyloudnorm>=0.1.1
+soundfile>=0.12
+# audio-separator (Demucs family) -> vocal/instrument stems (needs torch)
+audio-separator>=0.24
+# Matchering -> reference-based mastering
+matchering>=2.0
+# basic-pitch (Spotify) -> audio to MIDI (needs tensorflow)
+basic-pitch>=0.4
+scipy>=1.11

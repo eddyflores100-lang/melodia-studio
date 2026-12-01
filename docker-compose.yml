@@ -1,0 +1,62 @@
+services:
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      MELODIA_REDIS_URL: redis://redis:6379/0
+      MELODIA_DATA_DIR: /app/data
+      # Engines (leave empty to stay on the CPU demo-synth)
+      MELODIA_ACE_STEP_URL: ${MELODIA_ACE_STEP_URL:-}
+      MELODIA_ACE_STEP_API_KEY: ${MELODIA_ACE_STEP_API_KEY:-}
+      MELODIA_YUE_URL: ${MELODIA_YUE_URL:-}
+      MELODIA_MUSICGEN_URL: ${MELODIA_MUSICGEN_URL:-}
+      # LLM planner chain (leave keys empty for offline templates)
+      MELODIA_GROQ_API_KEY: ${MELODIA_GROQ_API_KEY:-}
+      MELODIA_CEREBRAS_API_KEY: ${MELODIA_CEREBRAS_API_KEY:-}
+      MELODIA_OLLAMA_URL: ${MELODIA_OLLAMA_URL:-http://ollama:11434}
+    volumes:
+      - ./data:/app/data
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  worker:
+    build: .
+    command: celery -A app.celery_app.celery_app worker -Q audio -l info --concurrency=1
+    environment:
+      MELODIA_REDIS_URL: redis://redis:6379/0
+      MELODIA_DATA_DIR: /app/data
+      MELODIA_ACE_STEP_URL: ${MELODIA_ACE_STEP_URL:-}
+      MELODIA_ACE_STEP_API_KEY: ${MELODIA_ACE_STEP_API_KEY:-}
+      MELODIA_YUE_URL: ${MELODIA_YUE_URL:-}
+      MELODIA_MUSICGEN_URL: ${MELODIA_MUSICGEN_URL:-}
+      MELODIA_GROQ_API_KEY: ${MELODIA_GROQ_API_KEY:-}
+      MELODIA_CEREBRAS_API_KEY: ${MELODIA_CEREBRAS_API_KEY:-}
+      MELODIA_OLLAMA_URL: ${MELODIA_OLLAMA_URL:-http://ollama:11434}
+    volumes:
+      - ./data:/app/data
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  # Optional: local LLM so the lyric planner works fully offline.
+  # Comment out to save ~4 GB RAM; MelodIA falls back to templates anyway.
+  ollama:
+    image: ollama/ollama:latest
+    volumes:
+      - ollama_models:/root/.ollama
+    # Uncomment to expose Ollama to your LAN:
+    # ports:
+    #   - "11434:11434"
+
+volumes:
+  ollama_models:
