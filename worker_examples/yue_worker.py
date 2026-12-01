@@ -36,9 +36,17 @@ from fastapi.responses import Response
 
 app = FastAPI(title="MelodIA YuE Worker")
 JOBS: dict[str, dict] = {}
+MAX_JOBS_KEPT = 200  # fix: prune finished jobs so the dict cannot grow unbounded
 POOL = ThreadPoolExecutor(max_workers=1)
 OUTPUT_DIR = os.getenv("YUE_OUTPUT_DIR", "/tmp/yue_out")
 INFER_CMD = os.getenv("YUE_INFER_CMD", "")
+
+
+def _prune_jobs() -> None:
+    if len(JOBS) > MAX_JOBS_KEPT:
+        done = [j for j, info in JOBS.items() if info.get("status") in ("completed", "failed")]
+        for j in done[: len(JOBS) - MAX_JOBS_KEPT]:
+            JOBS.pop(j, None)
 
 
 def _run_job(job_id: str, lyrics: str, tags: str) -> None:
@@ -73,6 +81,7 @@ def generate(body: dict):
     tags = ", ".join(body.get("style_tags") or []) or body.get("prompt") or "pop"
     job_id = uuid.uuid4().hex
     JOBS[job_id] = {"status": "queued"}
+    _prune_jobs()
     POOL.submit(_run_job, job_id, lyrics, tags)
     return {"job_id": job_id}
 
@@ -87,8 +96,9 @@ def jobs(job_id: str):
 
 @app.get("/audio/{job_id}/{name}")
 def audio(job_id: str, name: str):
-    path = os.path.join(OUTPUT_DIR, job_id, name)
-    if not os.path.isfile(path):
+    base = os.path.realpath(OUTPUT_DIR)
+    path = os.path.realpath(os.path.join(base, job_id, name))  # fix: contain lookups inside OUTPUT_DIR
+    if not path.startswith(base + os.sep) or not os.path.isfile(path):
         raise HTTPException(status_code=404, detail="no audio")
     with open(path, "rb") as f:
         return Response(f.read(), media_type="audio/wav")

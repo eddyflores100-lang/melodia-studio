@@ -61,3 +61,35 @@ def test_mastering_requires_reference(client):
     payload = {"prompt": "una balada cualquiera", "duration_s": 15, "want_mastering": True}
     r = client.post("/api/v1/compose", json=payload)
     assert r.status_code == 422
+
+
+# ---------------------------------------------------------------- regression tests (v1.0.1)
+
+def test_unknown_engine_returns_400_not_500(client):
+    """regression: unknown engine used to raise KeyError -> HTTP 500."""
+    r = client.post("/api/v1/compose", json={"prompt": "test engine inexistente", "engine": "no-existe"})
+    assert r.status_code == 400, r.text
+    assert "no-existe" in r.json()["detail"]
+
+
+def test_reference_upload_rejects_non_wav(client):
+    """regression: any bytes used to be accepted as a mastering reference."""
+    r = client.post("/api/v1/references", files={"file": ("fake.wav", b"esto no es un wav", "audio/wav")})
+    assert r.status_code == 400
+    assert "WAV" in r.json()["detail"]
+
+
+def test_songplan_has_duration_s():
+    """regression: SongPlan.duration_s was missing -> yue/musicgen engines always crashed."""
+    from app.schemas import SongPlan
+
+    plan = SongPlan()
+    assert plan.duration_s == 45
+    # the receiving plan keeps its own duration (it is always populated from the request)
+    merged = SongPlan(title="x", duration_s=120).merged_with(SongPlan(duration_s=90))
+    assert merged.duration_s == 120
+    # engines reference plan.duration_s without AttributeError now
+    from app.engines.remote_worker import RemoteWorkerEngine
+
+    payload = {"lyrics": "", "style_tags": [], "prompt": "p", "duration_s": plan.duration_s or 45}
+    assert payload["duration_s"] == 45

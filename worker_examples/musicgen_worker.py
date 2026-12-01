@@ -36,10 +36,18 @@ AUDIO_DIR = os.getenv("AUDIO_DIR", "/tmp/melodia_audio")
 
 app = FastAPI(title="MelodIA MusicGen Worker")
 JOBS: dict[str, dict] = {}
+MAX_JOBS_KEPT = 200  # fix: prune finished jobs so the dict cannot grow unbounded
 POOL = ThreadPoolExecutor(max_workers=1)  # one GPU job at a time
 _processor = None
 _model = None
 _lock = threading.Lock()
+
+
+def _prune_jobs() -> None:
+    if len(JOBS) > MAX_JOBS_KEPT:
+        done = [j for j, info in JOBS.items() if info.get("status") in ("completed", "failed")]
+        for j in done[: len(JOBS) - MAX_JOBS_KEPT]:
+            JOBS.pop(j, None)
 
 
 def _get_model():
@@ -79,6 +87,7 @@ def generate(body: dict):
     prompt = ", ".join(tags) or body.get("prompt") or "upbeat music"
     duration_s = float(body.get("duration_s") or 30)
     JOBS[job_id] = {"status": "queued", "prompt": prompt}
+    _prune_jobs()
     POOL.submit(_run_job, job_id, prompt, duration_s)
     return {"job_id": job_id}
 
@@ -93,8 +102,9 @@ def jobs(job_id: str):
 
 @app.get("/audio/{name}")
 def audio(name: str):
-    path = os.path.join(AUDIO_DIR, name)
-    if not os.path.isfile(path):
+    base = os.path.realpath(AUDIO_DIR)
+    path = os.path.realpath(os.path.join(base, name))  # fix: contain lookups inside AUDIO_DIR
+    if not path.startswith(base + os.sep) or not os.path.isfile(path):
         raise HTTPException(status_code=404, detail="no audio")
     with open(path, "rb") as f:
         return Response(f.read(), media_type="audio/wav")

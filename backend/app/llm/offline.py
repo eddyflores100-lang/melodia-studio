@@ -95,7 +95,7 @@ GENRE_PRESETS: Dict[str, GenrePreset] = {
         "bpm": (130, 150), "keys": ["F minor", "G minor", "C minor"],
         "progression": [(0, "min"), (3, "maj"), (8, "maj"), (7, "min")],
         "drums": "trap", "bass": "808", "lead": "square",
-        "style_tags": ["trap", " booming 808", "rolling hats", "dark keys"],
+        "style_tags": ["trap", "booming 808", "rolling hats", "dark keys"],
         "instruments": ["808 bass", "trap hats", "dark keys", "orchestral stabs"],
     },
     "jazz": {
@@ -200,7 +200,7 @@ def _lyrics_block(rng: random.Random, lang: str, genre: str, mood: str, idea_wor
     if instrumental:
         return ""
     pool = _ES if lang == "es" else _EN
-    idea = _pick(rng, idea_words) if idea_words else (genre if lang == "en" or genre != "pop" else genre)
+    idea = _pick(rng, idea_words) if idea_words else genre
 
     def verse(n: int = 4) -> List[str]:
         lines = rng.sample(pool["verse"], k=min(n, len(pool["verse"])))
@@ -286,6 +286,7 @@ def build_plan(req: ComposeRequest) -> SongPlan:
         language=req.language,
         planner=planner,
         seed=seed,
+        duration_s=req.duration_s,
     )
 
 

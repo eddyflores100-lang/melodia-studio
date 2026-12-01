@@ -120,6 +120,7 @@ def _plan_with(provider: str, req: ComposeRequest, settings: Settings) -> Option
         instruments=[str(i) for i in instruments][:8],
         language=req.language,
         planner=provider,
+        duration_s=req.duration_s,
     )
 
 

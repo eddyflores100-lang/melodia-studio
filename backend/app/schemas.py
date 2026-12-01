@@ -56,6 +56,7 @@ class SongPlan(BaseModel):
     language: str = "es"
     planner: str = "offline"
     seed: int = 0
+    duration_s: int = Field(default=45, ge=5, le=1200)  # target duration (fix: engines reference it)
 
     def merged_with(self, fallback: "SongPlan") -> "SongPlan":
         """Fill any empty field from ``fallback`` so a lazy LLM never breaks the pipeline."""
@@ -66,6 +67,7 @@ class SongPlan(BaseModel):
         out.key = out.key or fallback.key
         out.mood = out.mood or fallback.mood
         out.genre_id = out.genre_id or fallback.genre_id
+        out.duration_s = out.duration_s or fallback.duration_s
         if not out.style_tags:
             out.style_tags = fallback.style_tags
         if not out.instruments:
