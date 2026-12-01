@@ -1,0 +1,2 @@
+# MelodIA development / CI dependencies.
+pytest>=8.0

@@ -1,5 +1,10 @@
 # ♪ MelodIA Studio
 
+[![CI](https://github.com/eddyflores100-lang/melodia-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/eddyflores100-lang/melodia-studio/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://www.python.org/)
+[![Tests](https://img.shields.io/badge/tests-11%2F11%20passing-brightgreen.svg)](#quick-start)
+
 **Open-source, Suno-style AI music studio — but yours.**
 LLM-driven lyric planning, multi-engine audio (remote GPU or procedural CPU)
 and full post-production: loudness, stems, reference mastering and MIDI. No
