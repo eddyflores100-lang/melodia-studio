@@ -98,6 +98,7 @@ export default function Library({ tracks, t, lang, onPlay, onDelete, onRefresh }
                   </a>
                 ))}
                 {tr.reference_used && <span className="badge mastered">{t('mastered')}</span>}
+                {tr._local && <span className="badge">{t('localBadge')}</span>}
                 <span style={{ flex: 1 }} />
                 <button className="btn iconbtn danger" onClick={() => remove(tr.id)} aria-label={t('delete')} title={t('delete')}>
                   <Icon name="trash" size={15} />

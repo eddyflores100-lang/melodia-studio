@@ -77,7 +77,7 @@ export const trackStemUrl = (id, name) => `${getApiBase()}/tracks/${id}/stems/${
    Pages, server estático) hay que resolverlas contra el origen de la API. */
 export function absUrl(u) {
   if (!u) return u
-  if (/^https?:\/\//i.test(u)) return u
+  if (/^(https?:|blob:|data:)/i.test(u)) return u
   try {
     return new URL(u, getApiBase()).href
   } catch {

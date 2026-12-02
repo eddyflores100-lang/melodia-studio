@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { getEngines, getGenres, getApiBase, setApiBase, getTrack, listTracks } from './api.js'
+import { GENRE_LIST } from './localEngine.js'
 import { makeT } from './i18n.js'
 import Icon from './components/Icons.jsx'
 import Composer from './components/Composer.jsx'
@@ -26,17 +27,25 @@ export default function App() {
   const refreshLibrary = useCallback(async () => {
     try {
       const data = await listTracks()
-      setLibrary(data.tracks || [])
+      // Los tracks locales (motor del navegador) persisten en la sesión:
+      // se mezclan encima de lo que devuelva el backend.
+      setLibrary((prev) => {
+        const locals = prev.filter((x) => x._local)
+        return [...locals, ...(data.tracks || [])]
+      })
       setConnected(true)
     } catch {
       setConnected(false)
-      setLibrary([])
+      // Backend offline: conservar los tracks locales, no borrarlos.
+      setLibrary((prev) => prev.filter((x) => x._local))
     }
   }, [])
 
   const refreshMeta = useCallback(() => {
     getEngines().then(setEnginesData).catch(() => setEnginesData(null))
-    getGenres().then((d) => setGenres(d.genres || [])).catch(() => setGenres([]))
+    // Sin backend, el selector de géneros usa los presets del motor local
+    // (misma forma que GET /genres: id, labels, bpm_range).
+    getGenres().then((d) => setGenres(d.genres || [])).catch(() => setGenres(GENRE_LIST))
   }, [])
 
   useEffect(() => {
@@ -55,8 +64,10 @@ export default function App() {
   }, [apiInput, refreshLibrary, refreshMeta])
 
   // Poll the active track until it reaches a terminal state.
+  // Los tracks locales (motor del navegador) ya llegan completos: no se poll-ean.
   useEffect(() => {
-    if (!active || ['completed', 'failed'].includes(active.status)) return
+    if (!active || active._local || active._preview) return
+    if (['completed', 'failed'].includes(active.status)) return
     const id = active.id
     const iv = setInterval(async () => {
       try {
@@ -70,8 +81,30 @@ export default function App() {
 
   const onCreated = useCallback((accepted) => {
     setTab('create')
+    if (accepted._local) {
+      // Track del motor local: audio ya listo (Blob WAV), sin polling.
+      setLibrary((lib) => [accepted, ...lib.filter((x) => x.id !== accepted.id)])
+      setActive(accepted)
+      return
+    }
     getTrack(accepted.track_id).then(setActive).catch(() => setActive({ id: accepted.track_id, status: 'queued' }))
   }, [])
+
+  // Progreso en vivo del render local (mismas etapas que el pipeline backend).
+  const onLocalProgress = useCallback((p) => setActive(p), [])
+
+  // Borrado: los tracks locales viven solo en memoria (se revoca su WAV).
+  const removeTrack = useCallback((id) => {
+    if (String(id).startsWith('local-')) {
+      setLibrary((lib) => lib.filter((x) => {
+        if (x.id !== id) return true
+        if (x.audio_url?.startsWith('blob:')) URL.revokeObjectURL(x.audio_url)
+        return false
+      }))
+      return
+    }
+    refreshLibrary()
+  }, [refreshLibrary])
 
   const playTrack = useCallback((track) => {
     if (!track.audio_url) return
@@ -166,12 +199,12 @@ export default function App() {
               <div className="lib-head">
                 <h2>{t('create')}</h2>
               </div>
-              <Composer lang={lang} t={t} engines={engines} genres={genres} onCreated={onCreated} />
+              <Composer lang={lang} t={t} engines={engines} genres={genres} onCreated={onCreated} onLocalProgress={onLocalProgress} />
               {active && <StatusCard track={active} t={t} onRetry={() => setActive(null)} />}
             </>
           )}
           {tab === 'library' && (
-            <Library tracks={library} t={t} lang={lang} onPlay={playTrack} onDelete={refreshLibrary} onRefresh={refreshLibrary} />
+            <Library tracks={library} t={t} lang={lang} onPlay={playTrack} onDelete={removeTrack} onRefresh={refreshLibrary} />
           )}
         </div>
 

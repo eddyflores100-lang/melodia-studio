@@ -1,11 +1,12 @@
 import React, { useState } from 'react'
-import { compose, uploadReference } from '../api.js'
+import { compose, uploadReference, getApiBase } from '../api.js'
+import { composeLocal } from '../localEngine.js'
 import { MOODS, VOCALS } from '../i18n.js'
 import Icon from './Icons.jsx'
 
 const DURATIONS = [15, 30, 45, 60, 90, 120, 180, 240]
 
-export default function Composer({ lang, t, engines, genres, onCreated }) {
+export default function Composer({ lang, t, engines, genres, onCreated, onLocalProgress }) {
   const [form, setForm] = useState({
     prompt: '', genre: '', mood: '', vocal_style: '',
     language: lang === 'en' ? 'en' : 'es',
@@ -20,6 +21,14 @@ export default function Composer({ lang, t, engines, genres, onCreated }) {
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }))
 
+  // Render 100% en el navegador: el mismo DSP del backend portado a JS.
+  async function runLocal() {
+    const localId = `local-${Date.now()}`
+    const track = await composeLocal(form, (stage, progress) =>
+      onLocalProgress?.({ id: localId, status: 'running', stage, progress, _preview: true }))
+    onCreated(track)
+  }
+
   async function submit(e) {
     e.preventDefault()
     setErr('')
@@ -27,6 +36,7 @@ export default function Composer({ lang, t, engines, genres, onCreated }) {
     if (form.prompt.trim().length < 3) { setErr(t('prompt')); return }
     setBusy(true)
     try {
+      if (form.engine === 'local') { await runLocal(); return }
       const payload = { ...form, genre: form.genre || undefined, seed: undefined }
       if (form.want_mastering && refFile) {
         const ref = await uploadReference(refFile)
@@ -35,9 +45,19 @@ export default function Composer({ lang, t, engines, genres, onCreated }) {
       const accepted = await compose(payload)
       onCreated(accepted)
     } catch (ex) {
-      setErr(String(ex.message || ex))
-      // Sin conexión real (backend apagado / URL de API incorrecta): guía honesta.
-      setErrHint(!!(ex.network || [404, 405, 501].includes(ex.status)))
+      // Backend inalcanzable (red / 404 / 405 / 501): fallback honesto al motor
+      // local del navegador — música de verdad, no simulada.
+      if (ex.network || [404, 405, 501].includes(ex.status)) {
+        setErr(`${t('connFail')} ${getApiBase()}`)
+        setErrHint(true)
+        try {
+          await runLocal()
+        } catch (ex2) {
+          setErr(String(ex2.message || ex2))
+        }
+      } else {
+        setErr(String(ex.message || ex))
+      }
     } finally {
       setBusy(false)
     }
@@ -148,13 +168,14 @@ export default function Composer({ lang, t, engines, genres, onCreated }) {
                 <span>{t('engine')}</span>
                 <select value={form.engine} onChange={(e) => set('engine', e.target.value)}>
                   <option value="auto">{t('engineAuto')}</option>
+                  <option value="local">{t('localEngine')}</option>
                   {engines.map((en) => (
                     <option key={en.id} value={en.id} disabled={!en.available}>
                       {en.name} — {en.available ? t('available') : `${t('unavailable')} (${en.detail})`}
                     </option>
                   ))}
                 </select>
-                <small className="hint">{t('engineHint')}</small>
+                <small className="hint">{form.engine === 'local' ? t('localHint') : t('engineHint')}</small>
               </label>
             </div>
 
