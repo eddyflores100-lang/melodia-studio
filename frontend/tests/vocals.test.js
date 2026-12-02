@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import 'fake-indexeddb/auto'
 import { readEvents } from '../../shared/sse.mjs'
 import { planSong, validateSong, hfPayload, submitSong, hfStream, audioUrl, handleVocal, MusicError, HF_BASE } from '../../cloudflare/vocals.js'
-import { observeVocal } from '../src/vocalClient.js'
+import { connectHfAccount, startVocal, observeVocal } from '../src/vocalClient.js'
 import { savePendingTrack, loadLocalTracks, deleteLocalTrack } from '../src/localLibrary.js'
 const stream=text=>new ReadableStream({start(c){c.enqueue(new TextEncoder().encode(text));c.close()}})
 const plan={title:'Fiesta',caption:'Cumbia with expressive male vocals',lyrics:'[Verse]\nUna canción original',bpm:100,key:'A minor'}
@@ -113,4 +113,22 @@ test('invalid Hugging Face credentials stop before quota or generation calls',as
  const {checkHfAccount}=await import('../../cloudflare/vocals.js');let calls=0
  await assert.rejects(checkHfAccount(key(),async()=>{calls++;return new Response('{}',{status:401})}),e=>e.code==='provider_auth')
  assert.equal(calls,1)
+})
+
+test('a login password is rejected locally before account verification',async()=>{
+ let calls=0
+ await assert.rejects(connectHfAccount(key(),{fetcher:async()=>{calls++}}),e=>e.code==='invalid_credentials')
+ assert.equal(calls,0)
+})
+
+test('a malformed account response cannot authenticate a session',async()=>{
+ await assert.rejects(connectHfAccount('hf_'+key().replaceAll('-',''),{fetcher:async()=>new Response('{}')}),e=>e.code==='invalid_response')
+})
+
+test('an unreadable submission response or missing job id requires review before resending',async()=>{
+ for(const response of [new Response('<html>upstream error</html>',{status:502}),new Response('{}',{status:202}),new Response('null',{status:202})]) {
+  let calls=0
+  await assert.rejects(startVocal(input,key(),{fetcher:async()=>{calls++;return response}}),e=>e.code==='submission_unknown')
+  assert.equal(calls,1)
+ }
 })

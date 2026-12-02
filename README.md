@@ -3,9 +3,9 @@
 [![CI](https://github.com/eddyflores100-lang/melodia-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/eddyflores100-lang/melodia-studio/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://www.python.org/)
-[![Tests](https://img.shields.io/badge/tests-25%20backend%20%2B%2026%20frontend-brightgreen.svg)](#arranque-r%C3%A1pido--quick-start)
+[![Tests](https://img.shields.io/badge/tests-25%20backend%20%2B%2035%20frontend-brightgreen.svg)](#arranque-r%C3%A1pido--quick-start)
 
-**MelodIA v3.3: integración de canciones con voz preparada para tu cuenta.**
+**MelodIA v3.3.1: conexión y creación dentro del estudio.**
 El modo **Canción con voz** permite conectar Hugging Face/ACE-Step con tu token
 y cuota ZeroGPU; MiniMax vía fal.ai es una alternativa opcional que usa saldo.
 La credencial solo vive durante la sesión: no se guarda en el navegador,
@@ -13,9 +13,19 @@ la biblioteca, el repositorio ni los logs de aplicación. Las tareas enviadas
 se conservan y se pueden retomar sin enviar otra generación. No se cambia
 una petición vocal a un instrumental ni a un proveedor de pago automáticamente.
 
+En **Canción con voz → Conectar mi Hugging Face**, el propio estudio abre
+un cuadro protegido para el token y verifica la cuenta antes de crear.
+La idea, la letra, el proveedor y la conexión se conservan al pasar a Biblioteca
+y volver, o al alternar entre voz e instrumental. Las tareas siguen esperando
+su resultado al navegar; solo recargar o cerrar la aplicación descarta la credencial.
+Si una respuesta de envío es ilegible o no confirma el identificador, se exige
+revisar el historial antes de reenviar para evitar duplicados.
+
 **Verificación vocal:** contratos y errores probados; el intento público real
 fue rechazado por cuota ZeroGPU (180 s solicitados, 152 s disponibles).
 Todavía no se ha verificado audio cantado desde una cuenta autenticada.
+Las pruebas de interfaz usan respuestas simuladas para comprobar navegación,
+validación de credenciales, errores y conservación de tareas; no consumen GPU.
 
 **Versión publicada: API conectada automáticamente en Cloudflare Workers.**
 El botón Crear obtiene un plan musical de Cloudflare AI y lo convierte en audio

@@ -13,6 +13,7 @@ export default function App() {
   const [lang, setLang] = useState(() => localStorage.getItem('melodia.lang') || 'es')
   const [storageError, setStorageError] = useState('')
   const [resumeTrack, setResumeTrack] = useState(null)
+  const [musicState, setMusicState] = useState({ vocal: false })
   const [tab, setTab] = useState('create')
   const [enginesData, setEnginesData] = useState(null)
   const [genres, setGenres] = useState([])
@@ -88,7 +89,6 @@ export default function App() {
   }, [active?.id, active?.status, refreshLibrary])
 
   const onCreated = useCallback((accepted) => {
-    setTab('create')
     if (accepted._local) {
       const save = accepted.audio_url ? saveLocalTrack : savePendingTrack
       save(accepted).catch(() => setStorageError(t('storageError')))
@@ -137,7 +137,7 @@ export default function App() {
           <span className="sb-logo">N///</span>
           <div>
             <h1>MelodIA</h1>
-            <p>STUDIO V3.3 // DSP</p>
+            <p>STUDIO V3.3.1 // DSP</p>
           </div>
         </div>
 
@@ -199,16 +199,15 @@ export default function App() {
 
         <div className="content">
           {storageError && <div className="error-box" role="alert">{storageError}</div>}
-          {tab === 'create' && (
-            <>
+          <div hidden={tab !== 'create'}>
               <div className="studio-strip">
                 <span className="dot" />
-                <b>N/// MELODIA STUDIO V3.3</b>
+                <b>N/// MELODIA STUDIO V3.3.1</b>
                 <span>
                   {connected === false
                     ? `// ${t('apiOffline')}`
                     : connected === true && enginesData?.mode === 'browser-render'
-                      ? `// ${t('cloudConnected')}`
+                      ? `// ${t(musicState.vocal ? musicState.connected ? 'voiceAccountConnected' : musicState.configured ? 'voiceKeyReady' : 'voiceSetupRequired' : 'cloudConnected')}`
                     : engines.length > 0
                       ? `// ${engines.filter((e) => e.available).length}/${engines.length} ${t('enginesOnline')}`
                       : `// ${t('connecting')}`}
@@ -217,10 +216,9 @@ export default function App() {
               <div className="lib-head">
                 <h2>{t('create')}</h2>
               </div>
-              <Composer clearResume={() => setResumeTrack(null)} resumeTrack={resumeTrack} browserRender={enginesData?.mode === 'browser-render'} lang={lang} t={t} engines={engines} genres={genres} onCreated={onCreated} onLocalProgress={onLocalProgress} />
+              <Composer visible={tab === 'create'} clearResume={() => setResumeTrack(null)} resumeTrack={resumeTrack} browserRender={enginesData?.mode === 'browser-render'} lang={lang} t={t} engines={engines} genres={genres} onCreated={onCreated} onLocalProgress={onLocalProgress} onMusicState={setMusicState} />
               {active && <StatusCard track={active} t={t} onRetry={() => setActive(null)} />}
-            </>
-          )}
+          </div>
           {tab === 'library' && (
             <Library tracks={library} t={t} lang={lang} onPlay={playTrack} onDelete={removeTrack} onRefresh={refreshLibrary} onResume={(track) => { setResumeTrack(track); setActive(track); setTab('create') }} />
           )}

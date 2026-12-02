@@ -3,18 +3,36 @@ import { readEvents } from '../../shared/sse.mjs'
 const jobUrl = track => `${getApiBase()}/vocal-jobs/${track.engine}/${track.provider_id}`
 function headers(key) { return { 'Content-Type':'application/json', 'X-Music-Key':key } }
 async function checked(response) {
-  const body=await response.json()
+  let body
+  try { body=await response.json() }
+  catch { const error=new Error('La API devolvió una respuesta no válida.');error.code='invalid_response';error.status=response.status;throw error }
+  if(!body || typeof body!=='object' || Array.isArray(body)){const error=new Error('La API devolvió una respuesta no válida.');error.code='invalid_response';error.status=response.status;throw error}
   if(!response.ok) { const error=new Error(body.detail || 'Music provider request failed');error.code=body.code;error.status=response.status;throw error }
   return body
 }
-export async function connectHfAccount(key) {
-  return checked(await fetch(getApiBase()+'/vocal-account',{method:'POST',headers:headers(key),signal:AbortSignal.timeout(30000)}))
+export function validateMusicKey(provider, value) {
+  const key=String(value || '').trim()
+  if(!key){const error=new Error('Conecta la credencial en el cuadro de MelodIA.');error.code='credentials_required';throw error}
+  if(key.length>512 || /\s/.test(key) || (provider==='ace-step-hf' && !/^hf_[A-Za-z0-9]+$/.test(key))){const error=new Error('Introduce un token de acceso válido del proveedor.');error.code='invalid_credentials';throw error}
+  return key
 }
-export async function startVocal(request,key) {
+export async function connectHfAccount(value,{fetcher=fetch,apiBase=getApiBase()}={}) {
+  const key=validateMusicKey('ace-step-hf',value)
+  const account=await checked(await fetcher(apiBase+'/vocal-account',{method:'POST',headers:headers(key),signal:AbortSignal.timeout(30000)}))
+  if(account.connected!==true || typeof account.username!=='string' || !account.username){const error=new Error('No se pudo verificar la cuenta de Hugging Face.');error.code='invalid_response';throw error}
+  return account
+}
+export async function startVocal(request,value,{fetcher=fetch}={}) {
+  const key=validateMusicKey(request.engine,value)
   let response
-  try { response=await fetch(getApiBase()+'/vocal-jobs',{method:'POST',headers:headers(key),body:JSON.stringify(request),signal:AbortSignal.timeout(90000)}) }
+  try { response=await fetcher(getApiBase()+'/vocal-jobs',{method:'POST',headers:headers(key),body:JSON.stringify(request),signal:AbortSignal.timeout(90000)}) }
   catch { const error=new Error('No se pudo confirmar el envío. Revisa el historial del proveedor antes de repetir para evitar otra generación.');error.code='submission_unknown';throw error }
-  return (await checked(response)).track
+  let result
+  try { result=await checked(response) }
+  catch(error) { if(error.code==='invalid_response' && (response.ok || response.status>=500))error.code='submission_unknown';throw error }
+  const track=result.track
+  if(!track?._vocal || !track._local || track.engine!==request.engine || !/^[a-zA-Z0-9-]{16,80}$/.test(track.provider_id || '') || track.id!==`local-vocal-${track.engine}-${track.provider_id}`){const error=new Error('No se pudo confirmar el identificador de la tarea. Revisa el proveedor antes de reenviar.');error.code='submission_unknown';throw error}
+  return track
 }
 const pause=(ms,signal)=>new Promise((resolve,reject)=>{
   const abort=()=>{clearTimeout(timer);reject(new DOMException('Aborted','AbortError'))}

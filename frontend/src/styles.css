@@ -685,3 +685,14 @@ a:hover { opacity: 0.85; }
 .vocal-setup a { color:#f59e0b; text-decoration:underline; }
 .vocal-setup input { width:100%; min-width:0; }
 .vocal-lyrics textarea { width:100%; min-height:120px; resize:vertical; background:#161618; color:#efeff0; border:1px solid #343439; border-radius:8px; padding:12px; font:inherit; }
+.composer-fields { border:0; padding:0; margin:0; min-width:0; }
+.music-connection-row { display:flex; flex-wrap:wrap; gap:8px; }
+.music-dialog { width:min(560px,calc(100% - 32px)); max-height:calc(100dvh - 32px); overflow:auto; box-sizing:border-box; margin:auto; padding:24px; color:#efeff0; background:#18181b; border:1px solid #414148; border-radius:16px; box-shadow:0 24px 100px #0009; }
+.music-dialog::backdrop { background:#000b; backdrop-filter:blur(4px); }
+.music-dialog-head { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; }
+.music-dialog h2 { font-size:20px; margin:0; }
+.music-dialog p { line-height:1.6; }
+.music-dialog input { width:100%; min-width:0; box-sizing:border-box; }
+.music-dialog a { color:#f59e0b; text-decoration:underline; overflow-wrap:anywhere; }
+.music-dialog-actions { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:10px; margin-top:24px; }
+@media (max-width:480px) { .music-dialog { padding:18px; } .music-dialog-actions .btn { flex:1; } }
