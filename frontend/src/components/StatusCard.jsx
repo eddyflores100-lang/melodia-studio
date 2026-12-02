@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import Icon from './Icons.jsx'
 
 const STAGES = ['queued', 'planning', 'rendering', 'loudness', 'stems', 'mastering', 'midi', 'encoding', 'completed']
 
@@ -17,29 +18,30 @@ export default function StatusCard({ track, t, onRetry }) {
   }
 
   return (
-    <section className="panel status">
+    <section className="status-card">
       <div className="status-head">
-        <h2>{failed ? `⚠ ${t('failed')}` : `${t('yourIdea')}`}</h2>
+        <div className="mhead">{failed ? t('failed') : t('pipeline')}</div>
         <span className="progress-num">{track.progress}%</span>
       </div>
 
-      <div className="progressbar">
-        <div className={'progressbar-fill' + (failed ? ' fail' : '')} style={{ width: `${Math.max(3, track.progress)}%` }} />
+      <div className="progress-track">
+        <div className={'progress-fill' + (failed ? ' fail' : '')} style={{ width: `${Math.max(3, track.progress)}%` }} />
       </div>
 
       <ol className="stages">
         {STAGES.map((s, i) => {
           if (!requested[s]) {
             return (
-              <li key={s} className="skip" title="no solicitado / not requested">
-                <span className="dot">–</span>
-                {t(`stage_${s}`)}
+              <li key={s} className="stage skip" title="no solicitado / not requested">
+                – {t(`stage_${s}`)}
               </li>
             )
           }
           return (
-            <li key={s} className={i < cur ? 'done' : i === cur ? (failed ? 'fail' : 'active') : 'pending'}>
-              <span className="dot">{i < cur ? '✓' : i === cur ? (failed ? '✕' : '•') : ''}</span>
+            <li key={s} className={'stage ' + (i < cur ? 'done' : i === cur ? (failed ? 'fail' : 'active') : 'pending')}>
+              {i < cur
+                ? <Icon name="check" size={13} />
+                : <span style={{ width: 13, textAlign: 'center' }}>{i === cur ? (failed ? '✕' : '•') : ''}</span>}
               {t(`stage_${s}`)}
             </li>
           )
@@ -49,7 +51,7 @@ export default function StatusCard({ track, t, onRetry }) {
       {failed && track.error && (
         <div className="error-box">
           {t('errorLabel')}: {track.error}
-          <button className="btn ghost small" onClick={onRetry}>↺ {t('retry')}</button>
+          <button className="btn small" onClick={onRetry}>{t('retry')}</button>
         </div>
       )}
 
@@ -70,7 +72,7 @@ export default function StatusCard({ track, t, onRetry }) {
 
       {track.lyrics && (
         <div className="lyrics">
-          <button className="btn ghost small" onClick={() => setShowLyrics(!showLyrics)}>
+          <button className="btn small" onClick={() => setShowLyrics(!showLyrics)}>
             {showLyrics ? t('hideLyrics') : t('showLyrics')}
           </button>
           {showLyrics && <pre>{track.lyrics}</pre>}

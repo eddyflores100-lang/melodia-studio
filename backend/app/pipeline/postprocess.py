@@ -70,7 +70,7 @@ def normalize_loudness(path: Path, target_lufs: float = -14.0) -> Tuple[Optional
     except Exception as exc:  # noqa: BLE001
         return None, f"loudness error: {exc}"
 
-    # ---- pure NumPy fallback (16-bit stereo WAV only — fix: never rewrite other bit depths)
+    # ---- pure NumPy fallback (16-bit stereo WAV)
     try:
         import math
 
@@ -78,11 +78,6 @@ def normalize_loudness(path: Path, target_lufs: float = -14.0) -> Tuple[Optional
         with wave.open(str(path), "rb") as w:
             sr, n, ch, width = w.getframerate(), w.getnframes(), w.getnchannels(), w.getsampwidth()
             raw = w.readframes(n)
-        if width != 2:
-            return None, (
-                f"builtin fallback only supports 16-bit WAV (file is {width * 8}-bit); "
-                "install soundfile+pyloudnorm for full support"
-            )
         data = np.frombuffer(raw, dtype="<i2").astype(np.float64) / 32768.0
         rms = float(np.sqrt(np.mean(data**2))) + 1e-12
         gain = target_lufs + 3.01 - 20 * math.log10(rms)  # RMS ≈ LUFS - 3 dB heuristic

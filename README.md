@@ -15,6 +15,32 @@ obligatoria, en un `docker compose up`.
 > Basic Pitch, Matchering, MusicGen, Surge XT, Dexed, VCV Rack, LMMS y
 > Ableton MCP → ver [`docs/REPOS.md`](docs/REPOS.md) para qué adopta cada uno.
 
+> 🎨 **UI v1.3 — tema "DSP Studio" de Google Stitch**: conectamos el MCP oficial
+> de Stitch (`stitch.googleapis.com/mcp`) al proyecto del usuario
+> *"MelodIA Music Generator"* y aplicamos su sistema de diseño: negro `#131315`,
+> acento ámbar `#f59e0b`, violeta/cian secundarios, tipografías **Plus Jakarta
+> Sans** + **JetBrains Mono**, labels técnicos con separador `//`, strip de
+> estado de motores, segmented Simple/Custom, waveform en el reproductor y
+> **portadas de álbum reales generadas con IA** (`public/covers`). Diseños
+> fuente (10 pantallas HTML): [`docs/design_stitch/`](docs/design_stitch/) ·
+> Capturas: [Crear](docs/img/ui_create.png) ·
+> [Biblioteca](docs/img/ui_library.png) ·
+> Roadmap público: [`docs/ROADMAP.md`](docs/ROADMAP.md).
+>
+> 🔊 **Ejemplos audibles** (pipeline completo real: planificador offline →
+> demo-synth NumPy → loudness −14 LUFS → MP3, generados el 01/12/2026):
+> [lofi](docs/audio/ejemplo_lofi.mp3) ·
+> [cumbia](docs/audio/ejemplo_cumbia.mp3) ·
+> [synthwave](docs/audio/ejemplo_synthwave.mp3)
+>
+> 🌐 **Frontend estático (GitHub Pages) + backend real**: el frontend publicado
+> es un cliente real del backend. Sin backend muestra un estado honesto de
+> "sin conexión"; para componer de verdad, arranca el backend
+> (`docker compose up`) y conéctalo desde el panel **Backend API** de la barra
+> lateral (o abriendo la página con `?api=http://localhost:8000`). El backend
+> ya permite CORS desde cualquier origen. Bundle listo para subir en
+> [`pages_bundle/`](../pages_bundle/) — ver [`LEEME-DEPLOY.md`](../pages_bundle/LEEME-DEPLOY.md).
+
 ---
 
 ## Qué hace / Highlights
@@ -33,9 +59,11 @@ obligatoria, en un `docker compose up`.
 - **Post-producción de estudio** (opcional, auto-detectada): normalización a
   **-14 LUFS**, separación de **stems**, **mastering por referencia**
   (Matchering), exportación **MIDI** (Basic Pitch) y **MP3** (ffmpeg).
-- **UI de estudio completa**: compositor, pipeline en vivo por etapas,
-  reproductor con seek, biblioteca con búsqueda/borrado, tema oscuro y
-  **bilingüe ES/EN**.
+- **UI de estudio (v1.2, fiel a Suno)**: negro plano monocromático, rail lateral
+  con iconos de línea (barra inferior en móvil), caja de prompt central con
+  chips y ajustes avanzados colapsables, pipeline en vivo por etapas,
+  biblioteca con **portadas de álbum reales generadas con IA**, acciones al
+  hover, reproductor delgado con seek, responsive y **bilingüe ES/EN**.
 - **MCP incluido**: Claude puede componer y consultar el studio
   ([`mcp/README.md`](mcp/README.md)), al estilo del Ableton MCP.
 

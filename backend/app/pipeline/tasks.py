@@ -36,7 +36,7 @@ def _stage(self, track_id: str, stage: str, progress: int, status: str = "post")
     self.update_state(state="PROGRESS", meta={"track_id": track_id, "stage": stage, "progress": progress})
 
 
-@celery_app.task(bind=True, name="melodia.compose")
+@celery_app.task(bind=True, name="melodia.compose", queue="audio")
 def compose_task(self, track_id: str, payload: dict) -> dict:
     settings = get_settings()
     try:
@@ -68,7 +68,6 @@ def compose_task(self, track_id: str, payload: dict) -> dict:
             on_progress=lambda frac: _update(track_id, progress=15 + int(frac * 50)),
         )
         _update(track_id, audio_relpath=wav_path.relative_to(settings.data_dir).as_posix())
-        final_audio = wav_path  # fix: MP3/MIDI must follow the final (possibly mastered) audio
 
         # ------------------------------------------------------ 3. loudness
         stage_progress = 70
@@ -97,7 +96,6 @@ def compose_task(self, track_id: str, payload: dict) -> dict:
             mastered = settings.tracks_dir / f"{track_id}_mastered.wav"
             out, reason = pp.master_with_reference(wav_path, reference, mastered)
             if out:
-                final_audio = out
                 _update(track_id, audio_relpath=out.relative_to(settings.data_dir).as_posix())
             elif reason:
                 log.info("track %s mastering skipped: %s", track_id, reason)
@@ -115,7 +113,7 @@ def compose_task(self, track_id: str, payload: dict) -> dict:
         # ---------------------------------------------------------- 7. encode
         if settings.make_mp3:
             _stage(self, track_id, "encoding", 96)
-            mp3, reason = pp.wav_to_mp3(final_audio)  # fix: encode from the final audio
+            mp3, reason = pp.wav_to_mp3(wav_path)
             if mp3:
                 _update(track_id, mp3_relpath=mp3.relative_to(settings.data_dir).as_posix())
             elif reason:

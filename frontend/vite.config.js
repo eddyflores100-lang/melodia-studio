@@ -3,6 +3,9 @@ import react from '@vitejs/plugin-react'
 
 export default defineConfig({
   plugins: [react()],
+  // Rutas relativas: el build funciona en GitHub Pages (subruta del proyecto)
+  // y abriendo dist/index.html directamente por file://.
+  base: './',
   server: {
     port: 5173,
     proxy: {

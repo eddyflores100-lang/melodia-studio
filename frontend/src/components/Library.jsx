@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react'
-import { deleteTrack, trackMidiUrl, trackStemUrl } from '../api.js'
+import { absUrl, deleteTrack, trackMidiUrl, trackStemUrl } from '../api.js'
+import { coverUrl } from '../cover.js'
+import Icon from './Icons.jsx'
 
 export default function Library({ tracks, t, lang, onPlay, onDelete, onRefresh }) {
   const [q, setQ] = useState('')
@@ -16,13 +18,14 @@ export default function Library({ tracks, t, lang, onPlay, onDelete, onRefresh }
       }),
     [tracks, q, genre],
   )
+  const totalS = useMemo(() => filtered.reduce((a, x) => a + (x.duration_s || 0), 0), [filtered])
 
   async function remove(id) {
     if (!window.confirm(t('confirmDelete'))) return
     try {
       await deleteTrack(id)
-      onDelete()
-    } catch { /* ignore */ }
+    } catch { /* backend offline (demo) */ }
+    onDelete(id)
   }
 
   function fmtDur(s) {
@@ -31,58 +34,74 @@ export default function Library({ tracks, t, lang, onPlay, onDelete, onRefresh }
     return `${m}:${String(Math.round(s % 60)).padStart(2, '0')}`
   }
 
+  function subLine(tr) {
+    const parts = []
+    if (tr.genre) parts.push(tr.genre)
+    if (tr.bpm > 0) parts.push(`${tr.bpm} BPM`)
+    if (tr.duration_s > 0) parts.push(fmtDur(tr.duration_s))
+    return parts.join(' · ')
+  }
+
   return (
-    <section className="panel library">
+    <section className="library">
+      <div className="lib-head">
+        <h2>{t('library')}</h2>
+        <span className="sub">
+          {filtered.length} / {tracks.length} TRACKS
+          {totalS > 0 && <> // {Math.floor(totalS / 60)} MIN {String(Math.round(totalS % 60)).padStart(2, '0')} SEG</>}
+        </span>
+      </div>
+
       <div className="lib-toolbar">
         <input className="search" placeholder={t('searchPh')} value={q} onChange={(e) => setQ(e.target.value)} />
         <select value={genre} onChange={(e) => setGenre(e.target.value)}>
           <option value="">{t('allGenres')}</option>
           {genreList.map((g) => <option key={g} value={g}>{g}</option>)}
         </select>
-        <button className="btn ghost" onClick={onRefresh}>↻ {t('refresh')}</button>
+        <button className="btn" onClick={onRefresh}>{t('refresh')}</button>
       </div>
 
       {filtered.length === 0 && <div className="empty">{t('libraryEmpty')}</div>}
 
-      <div className="cards">
+      <div className="cards-grid">
         {filtered.map((tr) => (
-          <article key={tr.id} className="card">
-            <button
-              className={'playbtn' + (tr.audio_url ? '' : ' disabled')}
-              onClick={() => onPlay(tr)}
-              disabled={!tr.audio_url}
-              aria-label={t('play')}
-            >
-              ▶
-            </button>
-            <div className="card-body">
-              <h3>{tr.title || `#${tr.id.slice(0, 8)}`}</h3>
-              <p className="card-prompt">{tr.prompt}</p>
-              <div className="badges">
-                {tr.genre && <span className="badge">{tr.genre}</span>}
-                {tr.bpm > 0 && <span className="badge">{tr.bpm} BPM</span>}
-                {tr.key && <span className="badge">{tr.key}</span>}
-                {tr.duration_s > 0 && <span className="badge">{fmtDur(tr.duration_s)}</span>}
-                <span className="badge dim">{tr.engine}</span>
-                {tr.reference_used && <span className="badge accent">{t('mastered')}</span>}
-              </div>
-              <div className="card-actions">
+          <article key={tr.id} className="song-card">
+            <div className="cover">
+              <img src={coverUrl(tr.title || tr.id)} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none' }} />
+              {tr.genre && <span className="cover-tag">{tr.genre}</span>}
+              <button
+                className="cover-play"
+                onClick={() => onPlay(tr)}
+                disabled={!tr.audio_url}
+                aria-label={t('play')}
+              >
+                <Icon name="play" size={16} />
+              </button>
+            </div>
+            <div className="song-body">
+              <h3 className="song-title">{tr.title || `#${tr.id.slice(0, 8)}`}</h3>
+              <p className="song-sub">{subLine(tr)}</p>
+              <div className="song-actions">
                 {tr.audio_url && (
-                  <a className="btn ghost small" href={tr.audio_url} download>
-                    ⬇ {t('download')}
+                  <a className="btn iconbtn" href={absUrl(tr.audio_url)} download aria-label={t('download')} title={t('download')}>
+                    <Icon name="download" size={15} />
                   </a>
                 )}
                 {tr.midi_url && (
-                  <a className="btn ghost small" href={trackMidiUrl(tr.id)} download>
-                    ♪ {t('midi')}
+                  <a className="btn iconbtn" href={trackMidiUrl(tr.id)} download aria-label={t('midi')} title={t('midi')}>
+                    <Icon name="music" size={15} />
                   </a>
                 )}
                 {Object.keys(tr.stem_urls || {}).map((s) => (
-                  <a key={s} className="btn ghost small" href={trackStemUrl(tr.id, s)} download>
-                    ⬇ {s}
+                  <a key={s} className="btn iconbtn" href={trackStemUrl(tr.id, s)} download aria-label={s} title={s}>
+                    <Icon name="download" size={15} />
                   </a>
                 ))}
-                <button className="btn danger small" onClick={() => remove(tr.id)}>🗑 {t('delete')}</button>
+                {tr.reference_used && <span className="badge mastered">{t('mastered')}</span>}
+                <span style={{ flex: 1 }} />
+                <button className="btn iconbtn danger" onClick={() => remove(tr.id)} aria-label={t('delete')} title={t('delete')}>
+                  <Icon name="trash" size={15} />
+                </button>
               </div>
             </div>
           </article>

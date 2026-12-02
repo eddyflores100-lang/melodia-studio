@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { getEngines, getGenres, getTrack, listTracks } from './api.js'
+import { getEngines, getGenres, getApiBase, setApiBase, getTrack, listTracks } from './api.js'
 import { makeT } from './i18n.js'
+import Icon from './components/Icons.jsx'
 import Composer from './components/Composer.jsx'
 import StatusCard from './components/StatusCard.jsx'
 import Library from './components/Library.jsx'
@@ -14,6 +15,9 @@ export default function App() {
   const [active, setActive] = useState(null) // track being polled
   const [library, setLibrary] = useState([])
   const [playerTrack, setPlayerTrack] = useState(null)
+  const [connected, setConnected] = useState(null) // null=probando · true · false
+  const [apiInput, setApiInput] = useState(() => getApiBase())
+  const [apiUrl, setApiUrl] = useState(() => getApiBase())
 
   const t = useCallback(makeT(lang), [lang])
 
@@ -23,14 +27,32 @@ export default function App() {
     try {
       const data = await listTracks()
       setLibrary(data.tracks || [])
-    } catch { /* backend offline */ }
+      setConnected(true)
+    } catch {
+      setConnected(false)
+      setLibrary([])
+    }
+  }, [])
+
+  const refreshMeta = useCallback(() => {
+    getEngines().then(setEnginesData).catch(() => setEnginesData(null))
+    getGenres().then((d) => setGenres(d.genres || [])).catch(() => setGenres([]))
   }, [])
 
   useEffect(() => {
     refreshLibrary()
-    getEngines().then(setEnginesData).catch(() => setEnginesData(null))
-    getGenres().then((d) => setGenres(d.genres || [])).catch(() => setGenres([]))
-  }, [refreshLibrary])
+    refreshMeta()
+  }, [refreshLibrary, refreshMeta])
+
+  // Reconectar contra la API configurada en el panel lateral.
+  const connect = useCallback(() => {
+    setApiBase(apiInput)
+    setApiUrl(getApiBase())
+    setConnected(null)
+    setEnginesData(null)
+    refreshLibrary()
+    refreshMeta()
+  }, [apiInput, refreshLibrary, refreshMeta])
 
   // Poll the active track until it reaches a terminal state.
   useEffect(() => {
@@ -57,44 +79,105 @@ export default function App() {
     setLibrary((lib) => lib.map((x) => (x.id === track.id ? track : x)))
   }, [])
 
+  const toggleLang = useCallback(() => setLang((l) => (l === 'es' ? 'en' : 'es')), [])
   const engines = enginesData?.engines || []
+  const dot = connected === true ? 'dot-ok' : connected === false ? 'dot-off' : 'dot-wait'
 
   return (
     <div className="app">
-      <header className="topbar">
-        <div className="brand">
-          <span className="logo">♪</span>
+      <aside className="sidebar">
+        <div className="sb-brand">
+          <span className="sb-logo">N///</span>
           <div>
-            <h1>{t('appName')}</h1>
-            <p>{t('tagline')}</p>
+            <h1>MelodIA</h1>
+            <p>STUDIO V3.1 // DSP</p>
           </div>
         </div>
-        <div className="topbar-right">
-          <nav className="tabs">
-            <button className={tab === 'create' ? 'tab active' : 'tab'} onClick={() => { setTab('create'); refreshLibrary() }}>
-              {t('create')}
-            </button>
-            <button className={tab === 'library' ? 'tab active' : 'tab'} onClick={() => { setTab('library'); refreshLibrary() }}>
-              {t('library')} <span className="pill">{library.length}</span>
-            </button>
-          </nav>
-          <button className="langbtn" onClick={() => setLang(lang === 'es' ? 'en' : 'es')}>{t('langBtn')}</button>
+
+        <nav className="sb-nav">
+          <button
+            className={tab === 'create' ? 'sb-item active' : 'sb-item'}
+            onClick={() => { setTab('create'); refreshLibrary() }}
+          >
+            <Icon name="sparkle" size={17} />
+            {t('create')}
+          </button>
+          <button
+            className={tab === 'library' ? 'sb-item active' : 'sb-item'}
+            onClick={() => { setTab('library'); refreshLibrary() }}
+          >
+            <Icon name="library" size={17} />
+            {t('library')}
+            {library.length > 0 && <span className="sb-count">{library.length}</span>}
+          </button>
+        </nav>
+
+        <div className="sb-api">
+          <label>
+            <span className={`dot ${dot}`} />
+            {t('apiSection')}
+          </label>
+          <div className="row">
+            <input
+              value={apiInput}
+              placeholder={t('apiPh')}
+              onChange={(e) => setApiInput(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); connect() } }}
+              spellCheck={false}
+            />
+            <button onClick={connect}>{t('apiConnect')}</button>
+          </div>
+          <span className="hint">{apiUrl}</span>
         </div>
-      </header>
 
-      <main>
-        {tab === 'create' && (
-          <>
-            <Composer lang={lang} t={t} engines={engines} genres={genres} onCreated={onCreated} />
-            {active && <StatusCard track={active} t={t} onRetry={() => setActive(null)} />}
-          </>
-        )}
-        {tab === 'library' && (
-          <Library tracks={library} t={t} lang={lang} onPlay={playTrack} onDelete={refreshLibrary} onRefresh={refreshLibrary} />
-        )}
-      </main>
+        <div className="sb-foot">
+          <button className="sb-lang" onClick={toggleLang}>
+            <Icon name="globe" size={16} />
+            {t('langBtn')}
+          </button>
+        </div>
+      </aside>
 
-      <footer className="footer">{t('footer')}</footer>
+      <div className="main">
+        <header className="topbar">
+          <div className="tb-brand">
+            <span className="tb-logo">N///</span>
+            MelodIA
+          </div>
+          <button className="btn iconbtn" onClick={toggleLang} aria-label="language">
+            <Icon name="globe" size={18} />
+          </button>
+        </header>
+
+        <div className="content">
+          {tab === 'create' && (
+            <>
+              <div className="studio-strip">
+                <span className="dot" />
+                <b>N/// MELODIA STUDIO V3.1</b>
+                <span>
+                  {connected === false
+                    ? `// ${t('apiOffline')}`
+                    : engines.length > 0
+                      ? `// ${engines.filter((e) => e.available).length}/${engines.length} ${t('enginesOnline')}`
+                      : `// ${t('connecting')}`}
+                </span>
+              </div>
+              <div className="lib-head">
+                <h2>{t('create')}</h2>
+              </div>
+              <Composer lang={lang} t={t} engines={engines} genres={genres} onCreated={onCreated} />
+              {active && <StatusCard track={active} t={t} onRetry={() => setActive(null)} />}
+            </>
+          )}
+          {tab === 'library' && (
+            <Library tracks={library} t={t} lang={lang} onPlay={playTrack} onDelete={refreshLibrary} onRefresh={refreshLibrary} />
+          )}
+        </div>
+
+        <footer className="footer">{t('footer')}</footer>
+      </div>
+
       {playerTrack && <PlayerBar track={playerTrack} t={t} onClose={() => setPlayerTrack(null)} />}
     </div>
   )

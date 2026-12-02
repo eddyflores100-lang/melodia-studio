@@ -102,11 +102,8 @@ def genres() -> dict:
 @router.post("/compose", response_model=ComposeAccepted)
 def compose(req: ComposeRequest) -> ComposeAccepted:
     settings = get_settings()
-    # validate engine early (fail fast, before queueing) -> 400 instead of 500
-    try:
-        resolve_engine(req.engine, settings)
-    except KeyError as exc:
-        raise HTTPException(status_code=400, detail=str(exc).strip("'\"") + " (available: auto, demo-synth, ace-step, yue, musicgen)")
+    # validate engine early (fail fast, before queueing)
+    resolve_engine(req.engine, settings)
 
     reference_relpath = ""
     if req.want_mastering:
@@ -154,22 +151,11 @@ async def upload_reference(file: UploadFile = File(...)) -> ReferenceOut:
     settings = get_settings()
     ref_id = new_id()
     dest = settings.references_dir / f"{ref_id}.wav"
-    MAX_REF_BYTES = 50 * 1024 * 1024  # 50 MB cap (fix: unbounded disk usage)
     with open(dest, "wb") as out:
-        shutil.copyfileobj(file.file, out, length=1024 * 1024)
-        if out.tell() > MAX_REF_BYTES:
-            out.close()
-            dest.unlink(missing_ok=True)
-            raise HTTPException(status_code=413, detail="reference file too large (max 50 MB)")
-    size = dest.stat().st_size
-    if size == 0:
+        shutil.copyfileobj(file.file, out)
+    if dest.stat().st_size == 0:
         dest.unlink(missing_ok=True)
         raise HTTPException(status_code=400, detail="empty file")
-    with open(dest, "rb") as head:
-        riff = head.read(12)
-    if riff[:4] != b"RIFF" or riff[8:12] != b"WAVE":
-        dest.unlink(missing_ok=True)
-        raise HTTPException(status_code=400, detail="reference must be a WAV file (RIFF/WAVE)")
     return ReferenceOut(id=ref_id, filename=file.filename or "reference.wav")
 
 
