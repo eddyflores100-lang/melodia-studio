@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import logging
 import traceback
+from pathlib import Path
 
 from ..celery_app import celery_app
 from ..config import get_settings
@@ -67,7 +68,9 @@ def compose_task(self, track_id: str, payload: dict) -> dict:
             settings,
             on_progress=lambda frac: _update(track_id, progress=15 + int(frac * 50)),
         )
-        _update(track_id, audio_relpath=wav_path.relative_to(settings.data_dir).as_posix())
+        _update(track_id, audio_relpath=wav_path.relative_to(settings.data_dir).as_posix(),
+                duration_s=round(result.duration_s))
+        final_path = wav_path
 
         # ------------------------------------------------------ 3. loudness
         stage_progress = 70
@@ -96,6 +99,7 @@ def compose_task(self, track_id: str, payload: dict) -> dict:
             mastered = settings.tracks_dir / f"{track_id}_mastered.wav"
             out, reason = pp.master_with_reference(wav_path, reference, mastered)
             if out:
+                final_path = out
                 _update(track_id, audio_relpath=out.relative_to(settings.data_dir).as_posix())
             elif reason:
                 log.info("track %s mastering skipped: %s", track_id, reason)
@@ -104,7 +108,7 @@ def compose_task(self, track_id: str, payload: dict) -> dict:
         if req.want_midi:
             _stage(self, track_id, "midi", 92)
             midi_out = settings.midi_dir / track_id
-            midi, reason = pp.audio_to_midi(wav_path, midi_out)
+            midi, reason = pp.audio_to_midi(final_path, midi_out)
             if midi:
                 _update(track_id, midi_relpath=midi.relative_to(settings.data_dir).as_posix())
             elif reason:
@@ -113,7 +117,7 @@ def compose_task(self, track_id: str, payload: dict) -> dict:
         # ---------------------------------------------------------- 7. encode
         if settings.make_mp3:
             _stage(self, track_id, "encoding", 96)
-            mp3, reason = pp.wav_to_mp3(wav_path)
+            mp3, reason = pp.wav_to_mp3(final_path)
             if mp3:
                 _update(track_id, mp3_relpath=mp3.relative_to(settings.data_dir).as_posix())
             elif reason:

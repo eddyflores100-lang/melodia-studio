@@ -131,7 +131,7 @@ def master_with_reference(target: Path, reference: Path, out_path: Path) -> Tupl
         return None, "matchering not installed (pip install matchering)"
     try:
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        mg.process(target=str(target), reference=str(reference), result=str(out_path))
+        mg.process(target=str(target), reference=str(reference), results=[mg.pcm16(str(out_path))])
         return out_path, None
     except Exception as exc:  # noqa: BLE001
         return None, f"mastering error: {exc}"
@@ -140,12 +140,12 @@ def master_with_reference(target: Path, reference: Path, out_path: Path) -> Tupl
 def audio_to_midi(path: Path, out_dir: Path) -> Tuple[Optional[Path], Optional[str]]:
     """Audio -> MIDI transcription via Spotify's Basic Pitch."""
     try:
-        from basic_pitch.inference import Model, predict_and_save
+        from basic_pitch.inference import predict_and_save
+        from basic_pitch import ICASSP_2022_MODEL_PATH
     except ImportError:
         return None, "basic-pitch not installed (pip install basic-pitch)"
     try:
         out_dir.mkdir(parents=True, exist_ok=True)
-        model = Model()
         predict_and_save(
             [str(path)],
             str(out_dir),
@@ -153,7 +153,7 @@ def audio_to_midi(path: Path, out_dir: Path) -> Tuple[Optional[Path], Optional[s
             sonify_midi=False,
             save_model_outputs=False,
             save_notes=False,
-            model=model,
+            model_or_model_path=ICASSP_2022_MODEL_PATH,
         )
         mids = sorted(out_dir.glob("*.mid"))
         if mids:

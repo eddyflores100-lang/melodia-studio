@@ -45,7 +45,7 @@ class AceStepEngine(AudioEngine):
         if settings.ace_step_api_key:
             headers["Authorization"] = f"Bearer {settings.ace_step_api_key}"
 
-        duration_s = sum(s.bars for s in plan.sections) * 240.0 / max(30, plan.bpm) if plan.sections else plan.duration_s
+        duration_s = plan.duration_s
         duration_s = max(10.0, min(600.0, round(duration_s)))
         tags = ", ".join(plan.style_tags) or plan.genre_id
         prompt = f"{tags}, {plan.mood}" if plan.mood else tags
@@ -130,7 +130,7 @@ class AceStepEngine(AudioEngine):
             with wave.open(str(path), "rb") as w:
                 return w.getnframes() / max(1, w.getframerate())
         except Exception:  # non-wav payload (should not happen: we request wav)
-            return 0.0
+            raise RuntimeError("ACE-Step returned invalid PCM WAV audio")
 
 
 register(AceStepEngine())

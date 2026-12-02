@@ -65,7 +65,11 @@ def resolve_engine(engine_id: str, settings: Settings) -> Tuple[AudioEngine, str
     if engine_id and engine_id != "auto":
         if engine_id not in REGISTRY:
             raise KeyError(f"unknown engine '{engine_id}'")
-        return REGISTRY[engine_id], engine_id
+        engine = REGISTRY[engine_id]
+        ok, reason = engine.available(settings)
+        if not ok:
+            raise ValueError(reason)
+        return engine, engine_id
     for eid in AUTO_ORDER:
         ok, _ = REGISTRY[eid].available(settings)
         if ok:

@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { compose, uploadReference, getApiBase } from '../api.js'
-import { composeLocal } from '../localEngine.js'
+import { renderLocal } from '../localRenderer.js'
 import { MOODS, VOCALS } from '../i18n.js'
 import Icon from './Icons.jsx'
 
@@ -18,13 +18,16 @@ export default function Composer({ lang, t, engines, genres, onCreated, onLocalP
   const [err, setErr] = useState('')
   const [errHint, setErrHint] = useState(false)
   const [advOpen, setAdvOpen] = useState(false)
+  const [localFallback, setLocalFallback] = useState(false)
+  const isLocal = form.engine === 'local'
+  const maxDuration = isLocal ? 120 : 240
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }))
 
   // Render 100% en el navegador: el mismo DSP del backend portado a JS.
   async function runLocal() {
     const localId = `local-${Date.now()}`
-    const track = await composeLocal(form, (stage, progress) =>
+    const track = await renderLocal(form, (stage, progress) =>
       onLocalProgress?.({ id: localId, status: 'running', stage, progress, _preview: true }))
     onCreated(track)
   }
@@ -33,10 +36,12 @@ export default function Composer({ lang, t, engines, genres, onCreated, onLocalP
     e.preventDefault()
     setErr('')
     setErrHint(false)
+    setLocalFallback(false)
     if (form.prompt.trim().length < 3) { setErr(t('prompt')); return }
     setBusy(true)
     try {
       if (form.engine === 'local') { await runLocal(); return }
+      if (form.want_mastering && !refFile) throw new Error(t('chooseRef'))
       const payload = { ...form, genre: form.genre || undefined, seed: undefined }
       if (form.want_mastering && refFile) {
         const ref = await uploadReference(refFile)
@@ -47,14 +52,10 @@ export default function Composer({ lang, t, engines, genres, onCreated, onLocalP
     } catch (ex) {
       // Backend inalcanzable (red / 404 / 405 / 501): fallback honesto al motor
       // local del navegador — música de verdad, no simulada.
-      if (ex.network || [404, 405, 501].includes(ex.status)) {
+      if (form.engine === 'auto' && (ex.network || [404, 405, 501].includes(ex.status))) {
         setErr(`${t('connFail')} ${getApiBase()}`)
         setErrHint(true)
-        try {
-          await runLocal()
-        } catch (ex2) {
-          setErr(String(ex2.message || ex2))
-        }
+        setLocalFallback(true)
       } else {
         setErr(String(ex.message || ex))
       }
@@ -65,6 +66,7 @@ export default function Composer({ lang, t, engines, genres, onCreated, onLocalP
 
   return (
     <section className="composer-card">
+      {isLocal && <p className="hint" role="status">{t('localHint')}</p>}
       <form onSubmit={submit}>
         <div className="prompt-wrap">
           <div className="mhead" style={{ padding: '14px 18px 0' }}>
@@ -84,7 +86,7 @@ export default function Composer({ lang, t, engines, genres, onCreated, onLocalP
         <div className="prompt-tools">
           <button
             type="button"
-            className={'tool-chip' + (form.instrumental ? ' on' : '')}
+            disabled={isLocal} className={'tool-chip' + (form.instrumental ? ' on' : '')}
             onClick={() => set('instrumental', !form.instrumental)}
           >
             <Icon name="music" size={15} />
@@ -128,21 +130,21 @@ export default function Composer({ lang, t, engines, genres, onCreated, onLocalP
               </label>
               <label className="field">
                 <span>{t('mood')}</span>
-                <select value={form.mood} onChange={(e) => set('mood', e.target.value)}>
+                <select disabled={isLocal} value={form.mood} onChange={(e) => set('mood', e.target.value)}>
                   <option value="">{t('moodAuto')}</option>
                   {MOODS.filter(Boolean).map((m) => <option key={m} value={m}>{m}</option>)}
                 </select>
               </label>
               <label className="field">
                 <span>{t('vocalStyle')}</span>
-                <select value={form.vocal_style} onChange={(e) => set('vocal_style', e.target.value)} disabled={form.instrumental}>
+                <select value={form.vocal_style} onChange={(e) => set('vocal_style', e.target.value)} disabled={form.instrumental || isLocal}>
                   <option value="">{t('moodAuto')}</option>
                   {VOCALS.filter(Boolean).map((v) => <option key={v} value={v}>{v}</option>)}
                 </select>
               </label>
               <label className="field">
                 <span>{t('language')}</span>
-                <select value={form.language} onChange={(e) => set('language', e.target.value)}>
+                <select disabled={isLocal} value={form.language} onChange={(e) => set('language', e.target.value)}>
                   <option value="es">Español</option>
                   <option value="en">English</option>
                 </select>
@@ -155,7 +157,7 @@ export default function Composer({ lang, t, engines, genres, onCreated, onLocalP
                 <span className="slider-val">{form.duration_s} {t('seconds')}</span>
               </div>
               <input
-                type="range" min={15} max={240} step={5}
+                type="range" min={15} max={maxDuration} step={5}
                 value={form.duration_s}
                 list="durmarks"
                 onChange={(e) => set('duration_s', Number(e.target.value))}
@@ -166,7 +168,7 @@ export default function Composer({ lang, t, engines, genres, onCreated, onLocalP
             <div className="grid2" style={{ marginTop: 14 }}>
               <label className="field">
                 <span>{t('engine')}</span>
-                <select value={form.engine} onChange={(e) => set('engine', e.target.value)}>
+                <select value={form.engine} onChange={(e) => { const engine = e.target.value; setForm((f) => ({ ...f, engine, duration_s: engine === 'local' ? Math.min(120, f.duration_s) : f.duration_s, ...(engine === 'local' ? { instrumental: true, want_stems: false, want_mastering: false, want_midi: false } : {}) })) }}>
                   <option value="auto">{t('engineAuto')}</option>
                   <option value="local">{t('localEngine')}</option>
                   {engines.map((en) => (
@@ -181,21 +183,21 @@ export default function Composer({ lang, t, engines, genres, onCreated, onLocalP
 
             <div className="chips">
               <label className={'chip' + (form.want_stems ? ' on' : '')}>
-                <input type="checkbox" checked={form.want_stems} onChange={(e) => set('want_stems', e.target.checked)} />
+                <input type="checkbox" disabled={isLocal} checked={form.want_stems} onChange={(e) => set('want_stems', e.target.checked)} />
                 <b>{t('stems')}</b><small>{t('stemsHint')}</small>
               </label>
               <label className={'chip' + (form.want_mastering ? ' on' : '')}>
-                <input type="checkbox" checked={form.want_mastering} onChange={(e) => set('want_mastering', e.target.checked)} />
+                <input type="checkbox" disabled={isLocal} checked={form.want_mastering} onChange={(e) => set('want_mastering', e.target.checked)} />
                 <b>{t('mastering')}</b><small>{t('masteringHint')}</small>
               </label>
               {form.want_mastering && (
                 <label className="chip on">
-                  <input type="file" accept="audio/*" onChange={(e) => setRefFile(e.target.files?.[0] || null)} />
+                  <input type="file" accept=".wav,audio/wav" onChange={(e) => setRefFile(e.target.files?.[0] || null)} />
                   <b>{t('reference')}</b><small>{refFile ? refFile.name : t('chooseRef')}</small>
                 </label>
               )}
               <label className={'chip' + (form.want_midi ? ' on' : '')}>
-                <input type="checkbox" checked={form.want_midi} onChange={(e) => set('want_midi', e.target.checked)} />
+                <input type="checkbox" disabled={isLocal} checked={form.want_midi} onChange={(e) => set('want_midi', e.target.checked)} />
                 <b>{t('midi')}</b><small>{t('midiHint')}</small>
               </label>
             </div>
@@ -206,6 +208,7 @@ export default function Composer({ lang, t, engines, genres, onCreated, onLocalP
           <div className="error-box">
             {t('errorLabel')}: {err}
             {errHint && <><br /><small>{t('backendHint')}</small></>}
+            {localFallback && <button type="button" className="btn" disabled={busy} onClick={() => { setForm((f) => ({ ...f, engine: 'local', instrumental: true, duration_s: Math.min(120, f.duration_s), want_stems: false, want_mastering: false, want_midi: false })); setErr(''); setLocalFallback(false) }}>{t('localEngine')}</button>}
           </div>
         )}
 

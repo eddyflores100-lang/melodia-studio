@@ -13,6 +13,7 @@ Any GPU host can serve MelodIA by implementing this tiny contract
 from __future__ import annotations
 
 import time
+from urllib.parse import urljoin, urlparse
 from pathlib import Path
 from typing import Tuple
 
@@ -80,7 +81,9 @@ class RemoteWorkerEngine(AudioEngine):
         if not audio_url:
             raise RuntimeError("worker completed without audio_url")
 
-        url = audio_url if audio_url.startswith("http") else f"{base}{audio_url}"
+        url = urljoin(base + "/", audio_url)
+        if urlparse(url).netloc != urlparse(base).netloc or urlparse(url).scheme != urlparse(base).scheme:
+            raise RuntimeError("worker audio must be served from its configured origin")
         audio = httpx.get(url, timeout=180.0)
         audio.raise_for_status()
         out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -91,8 +94,9 @@ class RemoteWorkerEngine(AudioEngine):
 
             with wave.open(str(out_path), "rb") as w:
                 duration = w.getnframes() / max(1, w.getframerate())
-        except Exception:
-            pass
+        except Exception as exc:
+            out_path.unlink(missing_ok=True)
+            raise RuntimeError("worker returned invalid PCM WAV audio") from exc
         return RenderResult(path=out_path, duration_s=duration, sample_rate=44100)
 
 

@@ -34,6 +34,11 @@ class Settings(BaseSettings):
     # Run tasks in-process (no Redis needed) — dev mode, demos and tests.
     celery_task_always_eager: bool = False
 
+    api_username: str = "melodia"
+    api_password: str = ""  # enable HTTP Basic before exposing a shared server
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    max_reference_bytes: int = 50 * 1024 * 1024
+
     # ------------------------------------------------------------- engines
     # auto -> first configured remote engine, else demo-synth (always available)
     default_engine: str = "auto"

@@ -124,9 +124,9 @@ function makeRng(seed) {
 const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 
 export function detectGenre(text, hint = '') {
-  const blob = `${hint} ${text}`
+  const blob = norm(`${hint} ${text}`)
   let best = DEFAULT_GENRE, bestHits = 0
-  if (hint && norm(hint) in PRESETS) return hint
+  if (hint && norm(hint) in PRESETS) return norm(hint)
   for (const [gid, p] of Object.entries(PRESETS)) {
     const hits = p.kw.filter((k) => blob.includes(k)).length
     if (hits > bestHits) { best = gid; bestHits = hits }
@@ -203,7 +203,7 @@ const drumsOn = (name) => !['intro', 'outro', 'fade', 'bridge'].some((t) => name
 const fullDrums = (name) => name.toLowerCase().includes('chor') || name.toLowerCase().includes('verse')
 
 export function sectionsFor(bpm, durationS, drumStyle = 'pop') {
-  const totalBars = Math.max(4, Math.round((durationS * bpm) / 240))
+  const totalBars = Math.max(4, Math.ceil((durationS * bpm) / 240))
   let template
   if (drumStyle === 'none') template = [['Intro', 0.15], ['Pad', 0.25], ['Evolving', 0.3], ['Fade', 0.3]]
   else if (totalBars < 12) template = [['Verse', 0.55], ['Chorus', 0.45]]
@@ -368,14 +368,14 @@ function bassTone(freq, durS, style) {
 }
 
 // ------------------------------------------------------------------ render
-export function renderPlan(plan, onProgress) {
+export function renderPlan(plan, onProgress, normalize = true) {
   const rng = makeRng(plan.seed || 0)
   const style = plan.genreId || 'pop'
   const beat = 60 / Math.max(30, plan.bpm)
   const barN = Math.round(beat * 4 * SR)
   const stepN = barN / 16
   const totalBars = plan.sections.reduce((a, s) => a + s.bars, 0)
-  const totalN = barN * totalBars
+  const totalN = Math.min(barN * totalBars, Math.round(plan.durationS * SR))
   const mixL = new Float32Array(totalN)
   const mixR = new Float32Array(totalN)
   const [rootPc, mode] = [plan.rootPc, plan.mode]
@@ -408,7 +408,7 @@ export function renderPlan(plan, onProgress) {
           }
         }
         for (let i = 0; i < 16; i++) {
-          const v = drumPat.hatAt?.[i] ?? (i % 2 === 0 ? drumPat.hatEven ?? 0 : drumPat.hatOdd ?? 0)
+          const v = drumPat.hatAt?.[i] ?? drumPat.hatAll ?? (i % 2 === 0 ? drumPat.hatEven ?? 0 : drumPat.hatOdd ?? 0)
           if (v) {
             const swing = drumPat.swing && i % 2 ? 0.12 * stepN : 0
             place(mixL, mixR, start + Math.floor(i * stepN + swing), hat(v), 1, 1)
@@ -497,7 +497,11 @@ export function renderPlan(plan, onProgress) {
     mixR[i] = Math.tanh(mixR[i] * 1.5) * k
     peak = Math.max(peak, Math.abs(mixL[i]), Math.abs(mixR[i]))
   }
-  const g0 = 0.92 / Math.max(1e-9, peak)
+  let squares = 0
+  for (let i = 0; i < totalN; i++) squares += mixL[i] ** 2 + mixR[i] ** 2
+  const rms = Math.sqrt(squares / (totalN * 2))
+  // RMS target, explicitly not an EBU R128 LUFS measurement.
+  const g0 = normalize ? Math.min(0.92 / Math.max(1e-9, peak), 0.2 / Math.max(1e-9, rms)) : Math.min(1, 0.98 / Math.max(1e-9, peak))
   for (let i = 0; i < totalN; i++) { mixL[i] *= g0; mixR[i] *= g0 }
   const fadeOut = Math.floor(Math.min(1.0, beat * 4) * SR)
   const fadeIn = Math.floor(0.05 * SR)
@@ -538,10 +542,10 @@ export async function composeLocal(req, onStage = () => {}) {
   await new Promise((r) => setTimeout(r, 30))
   const plan = buildPlan({
     prompt: req.prompt, genre: req.genre || '', duration_s: durationS,
-    seed: req.seed ?? null,
+    seed: req.seed ?? null, bpm: req.bpm, key: req.key,
   })
   onStage('rendering', 10)
-  const { left, right, sampleRate, durationS: dur } = renderPlan(plan, (f) => onStage('rendering', 10 + Math.round(f * 75)))
+  const { left, right, sampleRate, durationS: dur } = renderPlan(plan, (f) => onStage('rendering', 10 + Math.round(f * 75)), req.want_loudness !== false)
   onStage('completed', 100)
   const wav = encodeWav(left, right, sampleRate)
   const blob = typeof Blob !== 'undefined' ? new Blob([wav], { type: 'audio/wav' }) : null
@@ -550,6 +554,7 @@ export async function composeLocal(req, onStage = () => {}) {
     id: `local-${plan.seed.toString(36)}-${Date.now().toString(36)}`,
     status: 'completed', stage: 'completed', progress: 100,
     title: plan.title, bpm: plan.bpm, key: plan.key,
+    prompt: req.prompt, instrumental: true, created_at: new Date().toISOString(),
     genre: plan.genreId, engine: 'local-webaudio', planner: 'local',
     duration_s: Math.round(dur), audio_url: audioUrl,
     want_loudness: req.want_loudness !== false, want_stems: false,

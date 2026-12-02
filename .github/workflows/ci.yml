@@ -52,6 +52,14 @@ jobs:
         run: npm ci
         working-directory: frontend
 
+      - name: Test local audio and persistent library
+        run: npm test
+        working-directory: frontend
+
+      - name: Audit dependencies
+        run: npm audit --audit-level=high
+        working-directory: frontend
+
       - name: Build production bundle
         run: npm run build
         working-directory: frontend

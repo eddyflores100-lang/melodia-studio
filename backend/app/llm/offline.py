@@ -273,6 +273,8 @@ def build_plan(req: ComposeRequest) -> SongPlan:
         style_tags.append("instrumental")
 
     return SongPlan(
+        duration_s=req.duration_s,
+        instrumental=req.instrumental,
         title=title,
         lyrics=lyrics,
         style_tags=style_tags,

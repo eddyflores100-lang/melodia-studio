@@ -23,9 +23,9 @@ export default function Library({ tracks, t, lang, onPlay, onDelete, onRefresh }
   async function remove(id) {
     if (!window.confirm(t('confirmDelete'))) return
     try {
-      await deleteTrack(id)
-    } catch { /* backend offline (demo) */ }
-    onDelete(id)
+      if (!String(id).startsWith('local-')) await deleteTrack(id)
+      await onDelete(id)
+    } catch (error) { window.alert(error.message) }
   }
 
   function fmtDur(s) {
@@ -97,7 +97,7 @@ export default function Library({ tracks, t, lang, onPlay, onDelete, onRefresh }
                     <Icon name="download" size={15} />
                   </a>
                 ))}
-                {tr.reference_used && <span className="badge mastered">{t('mastered')}</span>}
+                {tr.has_mastering && <span className="badge mastered">{t('mastered')}</span>}
                 {tr._local && <span className="badge">{t('localBadge')}</span>}
                 <span style={{ flex: 1 }} />
                 <button className="btn iconbtn danger" onClick={() => remove(tr.id)} aria-label={t('delete')} title={t('delete')}>
