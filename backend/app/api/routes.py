@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-import shutil
+import wave
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, UploadFile, File
@@ -33,7 +33,17 @@ def _track_out(track: Track) -> dict:
     settings = get_settings()
     base = f"/api/v1/tracks/{track.id}"
     stems = track.stem_map()
+    warnings = []
+    if track.status == "completed":
+        for wanted, present, label in [
+            (track.want_stems, bool(stems), "stems"),
+            (track.want_midi, bool(track.midi_relpath), "MIDI"),
+            (track.want_mastering, "_mastered" in (track.audio_relpath or ""), "mastering"),
+        ]:
+            if wanted and not present:
+                warnings.append(f"{label}: no output; check optional dependencies and worker logs")
     return {
+        "warnings": warnings,
         "id": track.id,
         "created_at": track.created_at.isoformat(),
         "status": track.status,
@@ -64,7 +74,7 @@ def _track_out(track: Track) -> dict:
         "mp3_url": f"{base}/mp3" if track.mp3_relpath else None,
         "midi_url": f"{base}/midi" if track.midi_relpath else None,
         "stem_urls": {k: f"{base}/stems/{k}" for k in stems},
-        "has_mastering": bool(track.reference_relpath) or "_mastered" in track.audio_relpath,
+        "has_mastering": "_mastered" in (track.audio_relpath or ""),
     }
 
 
@@ -103,7 +113,10 @@ def genres() -> dict:
 def compose(req: ComposeRequest) -> ComposeAccepted:
     settings = get_settings()
     # validate engine early (fail fast, before queueing)
-    resolve_engine(req.engine, settings)
+    try:
+        resolve_engine(req.engine, settings)
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     reference_relpath = ""
     if req.want_mastering:
@@ -141,7 +154,14 @@ def compose(req: ComposeRequest) -> ComposeAccepted:
 
     payload = req.model_dump(exclude={"reference_id"})
     payload["reference_relpath"] = reference_relpath
-    task_id = enqueue_compose(track_id, payload)
+    try:
+        task_id = enqueue_compose(track_id, payload)
+    except Exception as exc:
+        with get_session() as session:
+            track = session.get(Track, track_id)
+            track.status = track.stage = "failed"
+            track.error = "Unable to enqueue composition; check the worker and broker."
+        raise HTTPException(status_code=503, detail="composition queue unavailable") from exc
     return ComposeAccepted(track_id=track_id, task_id=task_id, status="queued")
 
 
@@ -151,11 +171,25 @@ async def upload_reference(file: UploadFile = File(...)) -> ReferenceOut:
     settings = get_settings()
     ref_id = new_id()
     dest = settings.references_dir / f"{ref_id}.wav"
-    with open(dest, "wb") as out:
-        shutil.copyfileobj(file.file, out)
-    if dest.stat().st_size == 0:
+    try:
+        size = 0
+        with open(dest, "wb") as out:
+            while chunk := await file.read(1024 * 1024):
+                size += len(chunk)
+                if size > settings.max_reference_bytes:
+                    raise HTTPException(status_code=413, detail="reference too large")
+                out.write(chunk)
+        try:
+            with wave.open(str(dest), "rb") as audio:
+                if audio.getnframes() == 0:
+                    raise ValueError("empty audio")
+        except (wave.Error, EOFError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail="upload a valid PCM WAV reference") from exc
+    except Exception:
         dest.unlink(missing_ok=True)
-        raise HTTPException(status_code=400, detail="empty file")
+        raise
+    finally:
+        await file.close()
     return ReferenceOut(id=ref_id, filename=file.filename or "reference.wav")
 
 
@@ -180,6 +214,8 @@ def get_track(track_id: str) -> dict:
 def delete_track(track_id: str) -> DeleteOut:
     settings = get_settings()
     track = _get_track_or_404(track_id)
+    if track.status not in ("completed", "failed"):
+        raise HTTPException(status_code=409, detail="wait for composition to finish before deleting")
     for rel in filter(None, [track.audio_relpath, track.mp3_relpath, track.midi_relpath]):
         _safe_data_path(rel).unlink(missing_ok=True)
     for rel in track.stem_map().values():
@@ -220,6 +256,15 @@ def track_midi(track_id: str) -> FileResponse:
 def track_stem(track_id: str, stem: str) -> FileResponse:
     track = _get_track_or_404(track_id)
     stems = track.stem_map()
+    warnings = []
+    if track.status == "completed":
+        for wanted, present, label in [
+            (track.want_stems, bool(stems), "stems"),
+            (track.want_midi, bool(track.midi_relpath), "MIDI"),
+            (track.want_mastering, "_mastered" in (track.audio_relpath or ""), "mastering"),
+        ]:
+            if wanted and not present:
+                warnings.append(f"{label}: no output; check optional dependencies and worker logs")
     if stem not in stems:
         raise HTTPException(status_code=404, detail=f"stem '{stem}' not available; have: {list(stems)}")
     return FileResponse(_safe_data_path(stems[stem]), media_type="audio/wav")

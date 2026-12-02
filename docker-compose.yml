@@ -10,8 +10,11 @@ services:
   api:
     build: .
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
+      MELODIA_API_USERNAME: ${MELODIA_API_USERNAME:-melodia}
+      MELODIA_API_PASSWORD: ${MELODIA_API_PASSWORD:-}
+      MELODIA_CORS_ORIGINS: ${MELODIA_CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
       MELODIA_REDIS_URL: redis://redis:6379/0
       MELODIA_DATA_DIR: /app/data
       # Engines (leave empty to stay on the CPU demo-synth)
@@ -33,6 +36,9 @@ services:
     build: .
     command: celery -A app.celery_app.celery_app worker -Q audio -l info --concurrency=1
     environment:
+      MELODIA_API_USERNAME: ${MELODIA_API_USERNAME:-melodia}
+      MELODIA_API_PASSWORD: ${MELODIA_API_PASSWORD:-}
+      MELODIA_CORS_ORIGINS: ${MELODIA_CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
       MELODIA_REDIS_URL: redis://redis:6379/0
       MELODIA_DATA_DIR: /app/data
       MELODIA_ACE_STEP_URL: ${MELODIA_ACE_STEP_URL:-}

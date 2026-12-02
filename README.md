@@ -3,7 +3,7 @@
 [![CI](https://github.com/eddyflores100-lang/melodia-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/eddyflores100-lang/melodia-studio/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://www.python.org/)
-[![Tests](https://img.shields.io/badge/tests-11%2F11%20passing-brightgreen.svg)](#arranque-r%C3%A1pido--quick-start)
+[![Tests](https://img.shields.io/badge/tests-25%20backend%20%2B%204%20frontend-brightgreen.svg)](#arranque-r%C3%A1pido--quick-start)
 
 **Estudio musical IA open source, estilo Suno — pero tuyo.**
 Planificación de letras con LLM, multi-motor de audio (GPU remota o CPU
@@ -33,13 +33,14 @@ obligatoria, en un `docker compose up`.
 > [cumbia](docs/audio/ejemplo_cumbia.mp3) ·
 > [synthwave](docs/audio/ejemplo_synthwave.mp3)
 >
-> 🌐 **Frontend estático (GitHub Pages) + backend real**: el frontend publicado
-> es un cliente real del backend. Sin backend muestra un estado honesto de
-> "sin conexión"; para componer de verdad, arranca el backend
-> (`docker compose up`) y conéctalo desde el panel **Backend API** de la barra
-> lateral (o abriendo la página con `?api=http://localhost:8000`). El backend
-> ya permite CORS desde cualquier origen. Bundle listo para subir en
-> [`pages_bundle/`](../pages_bundle/) — ver [`LEEME-DEPLOY.md`](../pages_bundle/LEEME-DEPLOY.md).
+> 🌐 **Modo navegador y backend**: el motor local genera instrumentales WAV
+> sin servidor, guarda las canciones en IndexedDB y compone en un Web Worker
+> para mantener la interfaz disponible. Los datos pertenecen a ese navegador;
+> borrar los datos del sitio también borra la biblioteca. Descarga tus audios.
+> Para voz generativa y posproducción avanzada, conecta un backend con el motor
+> y las dependencias correspondientes. Si el backend falla, la interfaz ofrece
+> cambiar al motor local sin sustituir automáticamente una petición remota.
+> Consulta [operación y seguridad](docs/OPERATIONS.md).
 
 ---
 
@@ -132,14 +133,16 @@ comentarios dentro del propio `.env.example`.
 ## Desarrollo
 
 ```bash
-make test          # 11 tests: planner, sintetizador y API end-to-end (eager)
+make test          # Backend tests: planner, sintetizador y API end-to-end (eager)
 make dev-api       # API en :8000 con reload
 cd frontend && npm run dev   # UI en :5173 con proxy /api
 ```
 
-Estado verificado en este release: **11/11 pytest verde**, build Vite ok,
-E2E HTTP (compose → poll → descarga WAV) ok, UI probada en headless
-(desktop 1280px y móvil 375px).
+Estado verificado en esta revisión: **25 pruebas de backend y 4 de frontend**,
+compilación Vite correcta y `npm audit` sin vulnerabilidades reportadas.
+Los adaptadores GPU y los extras se probaron mediante contratos simulados;
+la inferencia GPU real y la prueba visual completa siguen pendientes.
+La ejecución visual local no estuvo disponible por falta del navegador.
 
 ## Roadmap
 

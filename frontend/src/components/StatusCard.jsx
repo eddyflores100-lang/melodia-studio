@@ -10,7 +10,7 @@ export default function StatusCard({ track, t, onRetry }) {
   const cur = STAGES.indexOf(track.stage)
   const failed = track.status === 'failed'
   const requested = {
-    queued: true, planning: true, rendering: true, completed: true, encoding: true,
+    queued: true, planning: true, rendering: true, completed: true, encoding: !track._local,
     loudness: track.want_loudness !== false,
     stems: !!track.want_stems,
     mastering: !!track.want_mastering,
@@ -48,6 +48,8 @@ export default function StatusCard({ track, t, onRetry }) {
         })}
       </ol>
 
+      {track.warnings?.length > 0 && <div className="error-box" role="status">{track.warnings.join(" · ")}</div>}
+
       {failed && track.error && (
         <div className="error-box">
           {t('errorLabel')}: {track.error}
@@ -63,9 +65,9 @@ export default function StatusCard({ track, t, onRetry }) {
             <span className="badge">{t('badges.key')} {track.key}</span>
             <span className="badge">{t('badges.engine')} {track.engine}</span>
             <span className="badge">{t('badges.planner')} {t(`planner_${track.planner}`) || track.planner}</span>
-            {track.want_mastering && <span className="badge accent">{t('mastered')}</span>}
-            {track.want_midi && <span className="badge accent">{t('midi')}</span>}
-            {track.want_stems && <span className="badge accent">{t('stems')}</span>}
+            {track.has_mastering && <span className="badge accent">{t('mastered')}</span>}
+            {track.midi_url && <span className="badge accent">{t('midi')}</span>}
+            {Object.keys(track.stem_urls || {}).length > 0 && <span className="badge accent">{t('stems')}</span>}
           </div>
         </div>
       )}

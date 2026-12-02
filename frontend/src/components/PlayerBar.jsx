@@ -46,13 +46,17 @@ export default function PlayerBar({ track, t, onClose }) {
   function toggle() {
     const el = audioRef.current
     if (!el) return
-    if (el.paused) { el.play(); setPlaying(true) } else { el.pause(); setPlaying(false) }
+    if (el.paused) { el.play().catch(() => setPlaying(false)) } else { el.pause() }
   }
 
   return (
     <div className="playerbar">
       <audio
         ref={audioRef}
+        crossOrigin="use-credentials"
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onError={() => setPlaying(false)}
         src={absUrl(track.audio_url)}
         onTimeUpdate={(e) => setCur(e.target.currentTime)}
         onLoadedMetadata={(e) => setDur(e.target.duration)}
@@ -78,7 +82,7 @@ export default function PlayerBar({ track, t, onClose }) {
               ))}
             </div>
             <input
-              type="range" className="wave-seek" min={0} max={dur || 0} step={0.1} value={cur}
+              aria-label={t('play')} type="range" className="wave-seek" min={0} max={dur || 0} step={0.1} value={cur}
               onChange={(e) => {
                 const el = audioRef.current
                 if (el) { el.currentTime = Number(e.target.value); setCur(Number(e.target.value)) }

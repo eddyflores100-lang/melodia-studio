@@ -1,6 +1,7 @@
 /* Bilingual strings (ES default / EN). Keys are dot-free short ids. */
 export const STRINGS = {
   es: {
+    storageError: 'No se pudo guardar o abrir el audio en este navegador. Descárgalo para conservarlo.',
     appName: 'MelodIA Studio',
     tagline: 'Estudio musical IA open source — planifica, compone y masteriza sin GPU',
     brandSub: 'Planifica · Compone · Masteriza',
@@ -16,7 +17,7 @@ export const STRINGS = {
     duration: 'Duración', seconds: 's',
     engine: 'Motor de audio', engineAuto: 'Auto (mejor disponible)',
     options: 'Post-producción',
-    loudness: 'Loudness -14 LUFS', loudnessHint: 'Normaliza al estándar de streaming',
+    loudness: 'Loudness / RMS', loudnessHint: 'Normaliza al estándar de streaming',
     stems: 'Stems (voz/drums/bajo)', stemsHint: 'Requiere extras: audio-separator + torch',
     mastering: 'Mastering por referencia', masteringHint: 'Requiere extras: matchering + subir referencia',
     midi: 'Exportar MIDI', midiHint: 'Requiere extras: basic-pitch',
@@ -26,7 +27,7 @@ export const STRINGS = {
     connecting: 'conectando…', apiSection: 'Backend API', apiPh: 'http://localhost:8000',
     apiConnect: 'Conectar', apiOffline: 'BACKEND OFFLINE — MOTOR LOCAL DISPONIBLE',
     localEngine: 'Síntesis local en el navegador — sin backend',
-    localHint: 'Compone de verdad aquí mismo (mismo DSP del backend portado a JS): batería programada, bajo, acordes y lead. Sin servidor ni claves. Duración máx. local: 120 s; stems/mastering/MIDI requieren backend.',
+    localHint: 'Compone de verdad aquí mismo (mismo DSP del backend portado a JS): batería programada, bajo, acordes y lead. Solo instrumental: sin voz, letra ni controles de ánimo o idioma. Guardado en este dispositivo. Sin servidor ni claves. Duración máx. local: 120 s; stems/mastering/MIDI requieren backend.',
     localBadge: 'Local', connFail: 'No se pudo conectar al backend en',
     backendHint: 'Arranca el backend (docker compose up) o ajusta la URL de la API en la barra lateral, abajo a la izquierda.',
     modeSimple: 'Modo Simple', modeCustom: 'Modo Custom',
@@ -52,6 +53,7 @@ export const STRINGS = {
     uploaded: 'Referencia subida', uploadFail: 'No se pudo subir la referencia',
   },
   en: {
+    storageError: 'Could not save or open audio in this browser. Download it to keep a copy.',
     appName: 'MelodIA Studio',
     tagline: 'Open-source AI music studio — plan, compose and master without a GPU',
     brandSub: 'Plan · Compose · Master',
@@ -67,7 +69,7 @@ export const STRINGS = {
     duration: 'Duration', seconds: 's',
     engine: 'Audio engine', engineAuto: 'Auto (best available)',
     options: 'Post-production',
-    loudness: 'Loudness -14 LUFS', loudnessHint: 'Normalize to the streaming standard',
+    loudness: 'Loudness / RMS', loudnessHint: 'Normalize to the streaming standard',
     stems: 'Stems (vocals/drums/bass)', stemsHint: 'Needs extras: audio-separator + torch',
     mastering: 'Reference mastering', masteringHint: 'Needs extras: matchering + upload a reference',
     midi: 'Export MIDI', midiHint: 'Needs extras: basic-pitch',
@@ -77,7 +79,7 @@ export const STRINGS = {
     connecting: 'connecting…', apiSection: 'Backend API', apiPh: 'http://localhost:8000',
     apiConnect: 'Connect', apiOffline: 'BACKEND OFFLINE — LOCAL ENGINE AVAILABLE',
     localEngine: 'Local in-browser synthesis — no backend',
-    localHint: 'Composes for real right here (the backend DSP ported to JS): programmed drums, bass, chords and lead. No server, no keys. Local max length: 120 s; stems/mastering/MIDI need a backend.',
+    localHint: 'Composes for real right here (the backend DSP ported to JS): programmed drums, bass, chords and lead. Instrumental only: no vocals, lyrics, mood or language controls. Saved on this device. No server, no keys. Local max length: 120 s; stems/mastering/MIDI need a backend.',
     localBadge: 'Local', connFail: 'Could not reach the backend at',
     backendHint: 'Start the backend (docker compose up) or adjust the API URL in the sidebar, bottom left.',
     modeSimple: 'Simple Mode', modeCustom: 'Custom Mode',

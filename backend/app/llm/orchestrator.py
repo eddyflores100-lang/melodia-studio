@@ -155,4 +155,14 @@ def build_plan(req: ComposeRequest, settings: Settings) -> SongPlan:
         plan.sections = sections_for(plan.bpm, req.duration_s, preset["drums"])
     if req.key:
         plan.key = req.key
+    from .offline import sections_for
+    preset = offline.preset_for(base.genre_id)
+    plan.bpm = max(30, min(300, plan.bpm))
+    plan.sections = sections_for(plan.bpm, req.duration_s, preset["drums"])
+    plan.duration_s = req.duration_s
+    plan.instrumental = req.instrumental
+    plan.seed = base.seed
+    plan.genre_id = base.genre_id
+    if req.instrumental:
+        plan.lyrics = ""
     return plan

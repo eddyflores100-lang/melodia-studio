@@ -4,7 +4,7 @@
 FROM node:20-alpine AS frontend
 WORKDIR /fe
 COPY frontend/package.json frontend/package-lock.json* ./
-RUN npm install --no-fund --no-audit
+RUN npm ci --no-fund --no-audit
 COPY frontend/ .
 RUN npm run build
 
@@ -28,6 +28,6 @@ COPY --from=frontend /fe/dist /app/frontend/dist
 
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
-  CMD curl -fsS http://localhost:8000/api/v1/health || exit 1
+  CMD curl -fsS -u "${MELODIA_API_USERNAME:-melodia}:${MELODIA_API_PASSWORD:-}" http://localhost:8000/api/v1/health || exit 1
 
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

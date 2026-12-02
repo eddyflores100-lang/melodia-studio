@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { getEngines, getGenres, getApiBase, setApiBase, getTrack, listTracks } from './api.js'
+import { loadLocalTracks, saveLocalTrack, deleteLocalTrack } from './localLibrary.js'
 import { GENRE_LIST } from './localEngine.js'
 import { makeT } from './i18n.js'
 import Icon from './components/Icons.jsx'
@@ -10,6 +11,7 @@ import PlayerBar from './components/PlayerBar.jsx'
 
 export default function App() {
   const [lang, setLang] = useState(() => localStorage.getItem('melodia.lang') || 'es')
+  const [storageError, setStorageError] = useState('')
   const [tab, setTab] = useState('create')
   const [enginesData, setEnginesData] = useState(null)
   const [genres, setGenres] = useState([])
@@ -26,8 +28,12 @@ export default function App() {
 
   const refreshLibrary = useCallback(async () => {
     try {
+      const saved = await loadLocalTracks()
+      setLibrary((prev) => [...new Map([...saved, ...prev].map((x) => [x.id, x])).values()])
+    } catch { setStorageError(makeT(localStorage.getItem('melodia.lang') || 'es')('storageError')) }
+    try {
       const data = await listTracks()
-      // Los tracks locales (motor del navegador) persisten en la sesión:
+      // Los tracks locales se restauran desde IndexedDB:
       // se mezclan encima de lo que devuelva el backend.
       setLibrary((prev) => {
         const locals = prev.filter((x) => x._local)
@@ -82,20 +88,24 @@ export default function App() {
   const onCreated = useCallback((accepted) => {
     setTab('create')
     if (accepted._local) {
+      saveLocalTrack(accepted).catch(() => setStorageError(t('storageError')))
       // Track del motor local: audio ya listo (Blob WAV), sin polling.
       setLibrary((lib) => [accepted, ...lib.filter((x) => x.id !== accepted.id)])
       setActive(accepted)
       return
     }
     getTrack(accepted.track_id).then(setActive).catch(() => setActive({ id: accepted.track_id, status: 'queued' }))
-  }, [])
+  }, [t])
 
   // Progreso en vivo del render local (mismas etapas que el pipeline backend).
   const onLocalProgress = useCallback((p) => setActive(p), [])
 
-  // Borrado: los tracks locales viven solo en memoria (se revoca su WAV).
-  const removeTrack = useCallback((id) => {
+  // Borrar también el registro persistente y liberar su URL de audio.
+  const removeTrack = useCallback(async (id) => {
+    if (playerTrack?.id === id) setPlayerTrack(null)
+    if (active?.id === id) setActive(null)
     if (String(id).startsWith('local-')) {
+      await deleteLocalTrack(id)
       setLibrary((lib) => lib.filter((x) => {
         if (x.id !== id) return true
         if (x.audio_url?.startsWith('blob:')) URL.revokeObjectURL(x.audio_url)
@@ -104,7 +114,7 @@ export default function App() {
       return
     }
     refreshLibrary()
-  }, [refreshLibrary])
+  }, [refreshLibrary, playerTrack, active])
 
   const playTrack = useCallback((track) => {
     if (!track.audio_url) return
@@ -183,6 +193,7 @@ export default function App() {
         </header>
 
         <div className="content">
+          {storageError && <div className="error-box" role="alert">{storageError}</div>}
           {tab === 'create' && (
             <>
               <div className="studio-strip">

@@ -26,7 +26,7 @@ class ComposeRequest(BaseModel):
     want_stems: bool = False
     want_mastering: bool = False
     want_midi: bool = False
-    reference_id: Optional[str] = None  # uploaded reference track for mastering
+    reference_id: Optional[str] = Field(default=None, pattern=r"^[a-f0-9]{32}$")  # uploaded reference track for mastering
 
     @model_validator(mode="after")
     def _title_case_seed(self) -> "ComposeRequest":
@@ -43,6 +43,8 @@ class SongSection(BaseModel):
 class SongPlan(BaseModel):
     """The structured blueprint every engine (local or remote) consumes."""
 
+    duration_s: int = Field(default=45, ge=15, le=600)
+    instrumental: bool = False
     title: str = ""
     lyrics: str = ""
     style_tags: List[str] = []

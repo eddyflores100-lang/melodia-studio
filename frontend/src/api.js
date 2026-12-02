@@ -27,7 +27,7 @@ export function setApiBase(u) {
 async function req(path, opts) {
   let r
   try {
-    r = await fetch(getApiBase() + path, opts)
+    r = await fetch(getApiBase() + path, { credentials: 'include', ...opts, signal: AbortSignal.timeout(30000) })
   } catch {
     // Red caída (backend apagado, CORS, host inalcanzable)
     const err = new Error('network error')
@@ -63,7 +63,7 @@ export const compose = (payload) =>
 export async function uploadReference(file) {
   const fd = new FormData()
   fd.append('file', file)
-  const r = await fetch(getApiBase() + '/references', { method: 'POST', body: fd })
+  const r = await fetch(getApiBase() + '/references', { method: 'POST', body: fd, credentials: 'include', signal: AbortSignal.timeout(60000) })
   if (!r.ok) throw new Error('upload failed')
   return r.json()
 }
