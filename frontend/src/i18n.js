@@ -1,6 +1,7 @@
 /* Bilingual strings (ES default / EN). Keys are dot-free short ids. */
 export const STRINGS = {
   es: {
+    console: 'Consola', sendStudio: 'Abrir en consola', ownMix: 'Mezcla propia',
     connectMusicAccount: 'Conectar mi Hugging Face', accountConnected: 'Cuenta autenticada',
     configureMusicKey: 'Configurar credencial', editMusicConnection: 'Editar conexión', disconnectMusic: 'Desconectar',
     closeDialog: 'Cerrar', showKey: 'Mostrar token', hideKey: 'Ocultar token', verifyConnection: 'Verificar y conectar', useMusicKey: 'Usar credencial',
@@ -77,6 +78,7 @@ export const STRINGS = {
     uploaded: 'Referencia subida', uploadFail: 'No se pudo subir la referencia',
   },
   en: {
+    console: 'Console', sendStudio: 'Open in console', ownMix: 'Own mix',
     connectMusicAccount: 'Connect my Hugging Face', accountConnected: 'Account authenticated',
     configureMusicKey: 'Configure credential', editMusicConnection: 'Edit connection', disconnectMusic: 'Disconnect',
     closeDialog: 'Close', showKey: 'Show token', hideKey: 'Hide token', verifyConnection: 'Verify and connect', useMusicKey: 'Use credential',

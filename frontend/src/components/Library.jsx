@@ -3,7 +3,7 @@ import { absUrl, deleteTrack, trackMidiUrl, trackStemUrl } from '../api.js'
 import { coverUrl } from '../cover.js'
 import Icon from './Icons.jsx'
 
-export default function Library({ tracks, t, lang, onPlay, onDelete, onRefresh, onResume }) {
+export default function Library({ tracks, t, lang, onPlay, onOpenStudio, onDelete, onRefresh, onResume }) {
   const [q, setQ] = useState('')
   const [genre, setGenre] = useState('')
 
@@ -82,6 +82,7 @@ export default function Library({ tracks, t, lang, onPlay, onDelete, onRefresh, 
               <h3 className="song-title">{tr.title || `#${tr.id.slice(0, 8)}`}</h3>
               <p className="song-sub">{subLine(tr)}</p>
               <div className="song-actions">
+                {tr.audio_url && <button className="btn" onClick={() => onOpenStudio(tr)}>{t('sendStudio')}</button>}
                 {tr._vocal && !tr.audio_url && tr.status !== 'failed' && <button className="btn" onClick={() => onResume(tr)}>{t('resumeSong')}</button>}
                 {tr.audio_url && (
                   <a className="btn iconbtn" href={absUrl(tr.audio_url)} download aria-label={t('download')} title={t('download')}>
@@ -100,6 +101,7 @@ export default function Library({ tracks, t, lang, onPlay, onDelete, onRefresh, 
                 ))}
                 {tr.has_mastering && <span className="badge mastered">{t('mastered')}</span>}
                 {tr._vocal && <span className="badge">{tr.status === 'completed' ? t('vocalSong') : tr.status === 'failed' ? t('failed') : t('pendingSong')}</span>}
+                {tr._mix && <span className="badge">{t('ownMix')}</span>}
                 {tr._local && <span className="badge">{t('localBadge')}</span>}
                 <span style={{ flex: 1 }} />
                 <button className="btn iconbtn danger" onClick={() => remove(tr.id)} aria-label={t('delete')} title={t('delete')}>

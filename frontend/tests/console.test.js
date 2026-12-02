@@ -1,0 +1,75 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import 'fake-indexeddb/auto'
+import Audio from 'web-audio-engine'
+import {newProject,newTrack,addAudio,splitClip,trimAudio,audioPeaks,validateAsset,validateProject,uid,dbToGain,projectDuration} from '../src/studio/model.js'
+import {saveAssets,saveProject,loadProject,serializeProject,deserializeProject,listProjects} from '../src/studio/storage.js'
+import {renderMix} from '../src/studio/audioEngine.js'
+import {encodeWav,encodeMidi} from '../src/studio/formats.js'
+
+function fixture(frequency=440){
+ const sampleRate=16000,length=6400
+ const asset=validateAsset({id:uid(),name:'Audio de prueba',sampleRate,channels:[Float32Array.from({length},(_,i)=>.4*Math.sin(i*2*Math.PI*frequency/sampleRate))]})
+ const p=newProject();p.tracks=[newTrack('Audio',0)];const result=addAudio(p,asset,p.tracks[0].id)
+ return {project:result.project,assets:{[asset.id]:asset},asset,trackId:result.trackId,clipId:result.clipId}
+}
+const offline=(p,a,tail=0)=>renderMix(p,a,{sampleRate:16000,tail,contextFactory:(c,l,r)=>new Audio.OfflineAudioContext(c,l,r)})
+const rms=(buffer,channel=0,from=.03,to=.35)=>{const a=buffer.getChannelData(channel),start=Math.floor(from*buffer.sampleRate),end=Math.min(a.length,Math.floor(to*buffer.sampleRate));let sum=0;for(let i=start;i<end;i++)sum+=a[i]*a[i];return Math.sqrt(sum/Math.max(1,end-start))}
+
+test('new console sessions contain no demo audio or invented duration',()=>{
+ const p=newProject();assert.equal(projectDuration(p),0);assert.equal(p.tracks.length,4);assert.ok(p.tracks.every(t=>t.clips.every(c=>c.notes?.length===0)))
+})
+test('split and trim preserve source offsets and exactly partition audio',()=>{
+ const {project,assets,trackId,clipId}=fixture()
+ const split=splitClip(project,trackId,clipId,.15),clips=split.tracks[0].clips
+ assert.equal(clips.length,2);assert.equal(clips[0].duration,.15);assert.equal(clips[1].offset,.15);assert.equal(clips[1].start,.15)
+ assert.equal(clips[0].duration+clips[1].duration,.4)
+ const trimmed=trimAudio(clips[1],'left',.05,.4);assert.equal(trimmed.start,.2);assert.equal(trimmed.offset,.2);assert.ok(Math.abs(trimmed.duration-.2)<1e-8)
+ validateProject(split,assets)
+})
+test('waveforms use actual audio samples rather than seeded decoration',()=>{
+ const a=validateAsset({id:uid(),name:'Dynamics',sampleRate:8000,channels:[Float32Array.from({length:800},(_,i)=>i<400?.1:.8)]})
+ assert.ok(audioPeaks(a,0,.05,10).every(([,high])=>high<.11))
+ assert.ok(audioPeaks(a,.05,.05,10).every(([,high])=>high>.79))
+})
+test('master render applies level, mute, solo and stereo panorama to real samples',async()=>{
+ const {project:p,assets:a}=fixture()
+ const dry=await offline(p,a),level=rms(dry)
+ assert.ok(level>.05)
+ const quiet=await offline({...p,tracks:p.tracks.map(t=>({...t,gainDb:-12}))},a)
+ assert.ok(Math.abs(rms(quiet)/level-dbToGain(-12))<.02)
+ const muted=await offline({...p,tracks:p.tracks.map(t=>({...t,muted:true}))},a)
+ assert.equal(rms(muted),0)
+ const left=await offline({...p,tracks:p.tracks.map(t=>({...t,pan:-1}))},a)
+ assert.ok(rms(left,0)>rms(left,1)*100)
+ const other={...p.tracks[0],id:uid(),solo:true,clips:[]}
+ const solo=await offline({...p,tracks:[p.tracks[0],other]},a)
+ assert.equal(rms(solo),0)
+})
+test('three-band EQ changes the rendered signal and a seeked clip starts at its real position',async()=>{
+ const {project:p,assets:a}=fixture(100)
+ const dry=await offline(p,a),eq=await offline({...p,tracks:p.tracks.map(t=>({...t,eq:{low:9,mid:0,high:0}}))},a)
+ assert.ok(rms(eq)>rms(dry)*1.7)
+ const moved={...p,tracks:p.tracks.map(t=>({...t,clips:t.clips.map(c=>({...c,start:.2,offset:.1,duration:.2}))}))}
+ const result=await offline(moved,a)
+ assert.equal(rms(result,0,0,.15),0);assert.ok(rms(result,0,.23,.38)>.05)
+})
+test('MIDI notes synthesize audible audio and export as a standard MIDI file',async()=>{
+ const project=newProject();project.tracks=[newTrack('Teclado',0,'midi')];project.tracks[0].clips[0].beats=1;project.tracks[0].clips[0].notes=[{id:uid(),pitch:69,beat:0,length:1,velocity:.8}]
+ const audio=await offline(project,{})
+ assert.ok(rms(audio)>.01)
+ const midi=encodeMidi(project,project.tracks[0]);assert.equal(new TextDecoder().decode(midi.slice(0,4)),'MThd');assert.ok([...midi].some((v,i)=>v===144&&midi[i+1]===69))
+})
+test('WAV export has correct PCM depth, frame length and measured peak normalization',async()=>{
+ const {project,assets}=fixture(),buffer=await offline(project,assets)
+ for(const bits of [16,24]){const {bytes,peak,gain}=encodeWav(buffer,{bits,normalize:true}),v=new DataView(bytes);assert.equal(v.getUint16(34,true),bits);assert.equal(v.getUint32(40,true),buffer.length*2*bits/8);assert.ok(Math.abs(peak*gain-10**(-1/20))<1e-8)}
+})
+test('project storage and portable files restore audio, edits and multiple sessions without credentials',async()=>{
+ const {project,assets,asset}=fixture();project.tracks[0].pan=.4
+ await saveAssets([asset]);await saveProject(project)
+ const restored=await loadProject(project.id);assert.equal(restored.project.tracks[0].pan,.4);assert.deepEqual(restored.assets[asset.id].channels[0],asset.channels[0])
+ const portable=deserializeProject(serializeProject(project,assets));assert.deepEqual(portable.assets[asset.id].channels[0],asset.channels[0]);assert.equal(portable.project.tracks[0].clips[0].duration,.4)
+ await saveProject(newProject());assert.ok((await listProjects()).some(p=>p.id===project.id))
+ assert.throws(()=>deserializeProject('{"format":"other","assets":[]}'),/válido/)
+ const corrupted={...asset,channels:[Float32Array.of(NaN)]};assert.throws(()=>validateAsset(corrupted),/dañadas/)
+})

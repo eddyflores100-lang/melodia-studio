@@ -3,9 +3,13 @@
 [![CI](https://github.com/eddyflores100-lang/melodia-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/eddyflores100-lang/melodia-studio/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://www.python.org/)
-[![Tests](https://img.shields.io/badge/tests-11%2F11%20passing-brightgreen.svg)](#quick-start)
+[![Tests](https://img.shields.io/badge/tests-25%20backend%20%2B%2043%20frontend-brightgreen.svg)](#quick-start)
 
-**Open-source, Suno-style AI music studio — but yours.**
+**[Open MelodIA Studio 4.0 · Multitrack console](https://eddyflores100-lang.github.io/melodia-studio/)**
+
+The studio opens in the arrangement view. Import or record audio, edit clips on the timeline, mix channels using EQ and effects, write notes in the piano roll and export stereo WAV or MIDI. Sessions are saved in this browser; download a portable `.melodia` project with its audio to move devices. Up to 16 tracks and ten minutes per session. No generation account is needed for editing or mixing.
+
+**Optional AI composer and installable backend.**
 LLM-driven lyric planning, multi-engine audio (remote GPU or procedural CPU)
 and full post-production: loudness, stems, reference mastering and MIDI. No
 mandatory paid dependencies, no local GPU required, one `docker compose up`.

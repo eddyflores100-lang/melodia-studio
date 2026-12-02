@@ -696,3 +696,11 @@ a:hover { opacity: 0.85; }
 .music-dialog a { color:#f59e0b; text-decoration:underline; overflow-wrap:anywhere; }
 .music-dialog-actions { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:10px; margin-top:24px; }
 @media (max-width:480px) { .music-dialog { padding:18px; } .music-dialog-actions .btn { flex:1; } }
+
+@media (max-width:820px) {
+  .sidebar { height:calc(64px + env(safe-area-inset-bottom)); padding-bottom:calc(6px + env(safe-area-inset-bottom)); }
+  .sb-item { position:relative; }
+  .sb-item .sb-count { position:absolute; top:0; right:5px; min-width:15px; height:15px; font-size:9px; }
+  .sidebar details.sb-api { flex:0 0 auto; align-self:center; margin:0; padding:6px; border:0; font-size:11px; }
+  .sidebar details.sb-api[open] { position:absolute; bottom:calc(100% + 2px); left:8px; right:8px; padding:12px; background:var(--surface); border:1px solid var(--border); border-radius:8px; }
+}

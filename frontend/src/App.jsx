@@ -7,19 +7,19 @@ import Icon from './components/Icons.jsx'
 import Composer from './components/Composer.jsx'
 import StatusCard from './components/StatusCard.jsx'
 import Library from './components/Library.jsx'
-import PlayerBar from './components/PlayerBar.jsx'
+import Studio from './studio/Studio.jsx'
 
 export default function App() {
   const [lang, setLang] = useState(() => localStorage.getItem('melodia.lang') || 'es')
   const [storageError, setStorageError] = useState('')
   const [resumeTrack, setResumeTrack] = useState(null)
   const [musicState, setMusicState] = useState({ vocal: false })
-  const [tab, setTab] = useState('create')
+  const [tab, setTab] = useState('studio')
   const [enginesData, setEnginesData] = useState(null)
   const [genres, setGenres] = useState([])
   const [active, setActive] = useState(null) // track being polled
   const [library, setLibrary] = useState([])
-  const [playerTrack, setPlayerTrack] = useState(null)
+  const [studioImport, setStudioImport] = useState(null)
   const [connected, setConnected] = useState(null) // null=probando · true · false
   const [apiInput, setApiInput] = useState(() => getApiBase())
   const [apiUrl, setApiUrl] = useState(() => getApiBase())
@@ -106,7 +106,6 @@ export default function App() {
 
   // Borrar también el registro persistente y liberar su URL de audio.
   const removeTrack = useCallback(async (id) => {
-    if (playerTrack?.id === id) setPlayerTrack(null)
     if (active?.id === id) setActive(null)
     if (String(id).startsWith('local-')) {
       await deleteLocalTrack(id)
@@ -118,12 +117,12 @@ export default function App() {
       return
     }
     refreshLibrary()
-  }, [refreshLibrary, playerTrack, active])
+  }, [refreshLibrary, active])
 
-  const playTrack = useCallback((track) => {
+  const openInStudio = useCallback((track, autoplay = false) => {
     if (!track.audio_url) return
-    setPlayerTrack(track)
-    setLibrary((lib) => lib.map((x) => (x.id === track.id ? track : x)))
+    setStudioImport({ id: crypto.randomUUID(), track, autoplay })
+    setTab('studio')
   }, [])
 
   const toggleLang = useCallback(() => setLang((l) => (l === 'es' ? 'en' : 'es')), [])
@@ -137,11 +136,12 @@ export default function App() {
           <span className="sb-logo">N///</span>
           <div>
             <h1>MelodIA</h1>
-            <p>STUDIO V3.3.1 // DSP</p>
+            <p>STUDIO V4.0 // CONSOLE</p>
           </div>
         </div>
 
         <nav className="sb-nav">
+          <button className={tab === 'studio' ? 'sb-item active' : 'sb-item'} onClick={() => setTab('studio')}><Icon name="sliders" size={17}/>{t('console')}</button>
           <button
             className={tab === 'create' ? 'sb-item active' : 'sb-item'}
             onClick={() => { setTab('create'); refreshLibrary() }}
@@ -197,12 +197,13 @@ export default function App() {
           </button>
         </header>
 
-        <div className="content">
+        <div className={'content' + (tab === 'studio' ? ' content-console' : '')}>
           {storageError && <div className="error-box" role="alert">{storageError}</div>}
+          <div hidden={tab !== 'studio'}><Studio visible={tab === 'studio'} lang={lang} importRequest={studioImport} onExport={onCreated} onCreateAi={() => setTab('create')}/></div>
           <div hidden={tab !== 'create'}>
               <div className="studio-strip">
                 <span className="dot" />
-                <b>N/// MELODIA STUDIO V3.3.1</b>
+                <b>N/// MELODIA STUDIO V4.0</b>
                 <span>
                   {connected === false
                     ? `// ${t('apiOffline')}`
@@ -217,17 +218,16 @@ export default function App() {
                 <h2>{t('create')}</h2>
               </div>
               <Composer visible={tab === 'create'} clearResume={() => setResumeTrack(null)} resumeTrack={resumeTrack} browserRender={enginesData?.mode === 'browser-render'} lang={lang} t={t} engines={engines} genres={genres} onCreated={onCreated} onLocalProgress={onLocalProgress} onMusicState={setMusicState} />
-              {active && <StatusCard track={active} t={t} onRetry={() => setActive(null)} />}
+              {active && <StatusCard track={active} t={t} onRetry={() => setActive(null)} onSend={() => openInStudio(active)} />}
           </div>
           {tab === 'library' && (
-            <Library tracks={library} t={t} lang={lang} onPlay={playTrack} onDelete={removeTrack} onRefresh={refreshLibrary} onResume={(track) => { setResumeTrack(track); setActive(track); setTab('create') }} />
+            <Library tracks={library} t={t} lang={lang} onPlay={track => openInStudio(track,true)} onOpenStudio={openInStudio} onDelete={removeTrack} onRefresh={refreshLibrary} onResume={(track) => { setResumeTrack(track); setActive(track); setTab('create') }} />
           )}
         </div>
 
-        <footer className="footer">{t('footer')}</footer>
+        {tab !== 'studio' && <footer className="footer">{t('footer')}</footer>}
       </div>
 
-      {playerTrack && <PlayerBar track={playerTrack} t={t} onClose={() => setPlayerTrack(null)} />}
     </div>
   )
 }

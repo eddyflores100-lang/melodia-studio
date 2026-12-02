@@ -25,14 +25,16 @@ async function fill(el, value) {
 async function connect(secret = key()) {
   await click(button('Canción con voz'))
   await click(button('Conectar mi Hugging Face'))
-  await fill(document.querySelector('dialog input'), secret)
+  await fill(document.querySelector('.music-dialog input'), secret)
   await click(button('Verificar y conectar'))
   return secret
 }
 
 before(async () => {
-  dom = new JSDOM('<div id="root"></div>', { url: 'https://eddyflores100-lang.github.io/melodia-studio/' })
+  dom = new JSDOM('<div id="root"></div>', { url: 'https://eddyflores100-lang.github.io/melodia-studio/', pretendToBeVisual: true })
   Object.assign(globalThis, { window: dom.window, document: dom.window.document, localStorage: dom.window.localStorage, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true })
+  globalThis.requestAnimationFrame = dom.window.requestAnimationFrame.bind(dom.window)
+  globalThis.cancelAnimationFrame = dom.window.cancelAnimationFrame.bind(dom.window)
   // Model dialog visibility in the DOM test; the browser check covers native focus.
   dom.window.HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', '') }
   dom.window.HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); this.dispatchEvent(new dom.window.Event('close')) }
@@ -65,13 +67,14 @@ beforeEach(async () => {
     }
     throw new Error('Unexpected network destination in studio test')
   }
-  await new Promise((resolve, reject) => {
-    const request = indexedDB.deleteDatabase('melodia-library')
+  await Promise.all(['melodia-library','melodia-console'].map(name => new Promise((resolve, reject) => {
+    const request = indexedDB.deleteDatabase(name)
     request.onsuccess = resolve
     request.onerror = request.onblocked = () => reject(new Error('Library database is still open'))
-  })
+  })))
   root = createRoot(document.getElementById('root'))
   await act(async () => { root.render(React.createElement(App)); await tick() })
+  await click([...document.querySelectorAll('.sb-nav button')].find(el => el.textContent.trim() === 'Crear'))
 })
 
 afterEach(async () => { await act(async () => { root.unmount(); await tick() }) })
@@ -92,7 +95,7 @@ test('idea, lyrics and verified session survive library navigation and mode chan
   assert.equal(calls.filter(call => call.url.endsWith('/vocal-account')).length, 1)
   assert.equal(JSON.stringify(localStorage).includes(secret), false)
   await click(button('Editar conexión'))
-  assert.equal(document.querySelector('dialog input').value, secret)
+  assert.equal(document.querySelector('.music-dialog input').value, secret)
   await click(button('Cerrar'))
   await click(button('Desconectar'))
   assert.match(document.querySelector('.studio-strip').textContent, /CONEXIÓN PENDIENTE/)
@@ -102,19 +105,19 @@ test('Create opens the studio connection dialog; an account password never reach
   await click(button('Canción con voz'))
   await fill(document.querySelector('.prompt-input'), 'Canción original')
   await click(document.querySelector('.compose-row button'))
-  assert.equal(document.querySelector('dialog').open, true)
-  await fill(document.querySelector('dialog input'), crypto.randomUUID())
+  assert.equal(document.querySelector('.music-dialog').open, true)
+  await fill(document.querySelector('.music-dialog input'), crypto.randomUUID())
   await click(button('Verificar y conectar'))
-  assert.equal(document.querySelector('dialog').open, true)
-  assert.match(document.querySelector('dialog [role="alert"]').textContent, /hf_/)
+  assert.equal(document.querySelector('.music-dialog').open, true)
+  assert.match(document.querySelector('.music-dialog [role="alert"]').textContent, /hf_/)
   assert.equal(calls.filter(call => /vocal-account|vocal-jobs/.test(call.url)).length, 0)
 })
 
 test('a rejected account stays in the dialog and never appears as connected', async () => {
   accountResponse = () => json({ detail: 'Credencial rechazada', code: 'provider_auth' }, 401)
   await connect()
-  assert.equal(document.querySelector('dialog').open, true)
-  assert.match(document.querySelector('dialog [role="alert"]').textContent, /Credencial rechazada/)
+  assert.equal(document.querySelector('.music-dialog').open, true)
+  assert.match(document.querySelector('.music-dialog [role="alert"]').textContent, /Credencial rechazada/)
   assert.match(document.querySelector('.studio-strip').textContent, /CONEXIÓN PENDIENTE/)
 })
 
@@ -145,10 +148,10 @@ for (const code of ['provider_quota_or_error', 'provider_auth']) test(`library n
     await tick()
   })
   assert.equal(document.querySelector('.lib-head h2').closest('[hidden]')?.hidden, true)
-  assert.equal(document.querySelector('dialog').open, false)
+  assert.equal(document.querySelector('.music-dialog').open, false)
   assert.equal(calls.filter(call => call.url.endsWith('/vocal-jobs')).length, 1)
   if (code === 'provider_auth') {
     await click(button('Crear'))
-    assert.equal(document.querySelector('dialog').open, true)
+    assert.equal(document.querySelector('.music-dialog').open, true)
   }
 })

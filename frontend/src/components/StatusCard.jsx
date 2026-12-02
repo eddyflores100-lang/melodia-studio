@@ -3,7 +3,7 @@ import Icon from './Icons.jsx'
 
 const STAGES = ['queued', 'planning', 'rendering', 'loudness', 'stems', 'mastering', 'midi', 'encoding', 'completed']
 
-export default function StatusCard({ track, t, onRetry }) {
+export default function StatusCard({ track, t, onRetry, onSend }) {
   const [showLyrics, setShowLyrics] = useState(false)
   if (!track) return null
 
@@ -80,6 +80,7 @@ export default function StatusCard({ track, t, onRetry }) {
           {showLyrics && <pre>{track.lyrics}</pre>}
         </div>
       )}
+      {track.status === 'completed' && track.audio_url && onSend && <button className="btn primary" onClick={onSend}>{t('sendStudio')}</button>}
     </section>
   )
 }

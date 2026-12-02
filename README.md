@@ -3,9 +3,19 @@
 [![CI](https://github.com/eddyflores100-lang/melodia-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/eddyflores100-lang/melodia-studio/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://www.python.org/)
-[![Tests](https://img.shields.io/badge/tests-25%20backend%20%2B%2035%20frontend-brightgreen.svg)](#arranque-r%C3%A1pido--quick-start)
+[![Tests](https://img.shields.io/badge/tests-25%20backend%20%2B%2043%20frontend-brightgreen.svg)](#arranque-r%C3%A1pido--quick-start)
 
-**MelodIA v3.3.1: conexión y creación dentro del estudio.**
+**[Abrir MelodIA Studio 4.0 · Consola multipista](https://eddyflores100-lang.github.io/melodia-studio/)**
+
+La aplicación abre directamente en **Consola**. Importa un archivo de audio, graba una toma con el micrófono o usa **Biblioteca → Abrir en consola**. La sesión inicial contiene tres pistas de audio y un teclado MIDI vacíos.
+
+- **Arreglo:** mueve, corta, recorta y duplica clips; ajusta fundidos y recupera cambios con deshacer/rehacer.
+- **Mezclador:** volumen, panorama, solo, silencio, EQ de tres bandas, envíos de reverberación y delay, medidores estéreo y compresor master.
+- **Piano roll:** escribe notas, cambia su duración e intensidad, cuantiza, transpón y descarga MIDI.
+- **Exportación:** mezcla completa o pista seleccionada en WAV estéreo PCM de 16/24 bits a 44,1/48 kHz. La normalización opcional mide el pico de la mezcla.
+- **Proyectos:** guardado local en este navegador. Desde Archivo puedes descargar una sesión `.melodia` con el audio y abrirla en otro dispositivo. Hasta 16 pistas y 10 minutos; los formatos de importación dependen del decodificador del navegador.
+
+**Crear con IA** es una sección separada. La consola y la exportación funcionan sin cuenta de generación.
 El modo **Canción con voz** permite conectar Hugging Face/ACE-Step con tu token
 y cuota ZeroGPU; MiniMax vía fal.ai es una alternativa opcional que usa saldo.
 La credencial solo vive durante la sesión: no se guarda en el navegador,
@@ -33,7 +43,7 @@ instrumental en el navegador. No exige Docker ni una URL manual. Los ajustes
 antiguos `/api/v1` de GitHub Pages se migran automáticamente. El audio se guarda
 en este dispositivo. **La voz cantada requiere autenticar tu proveedor y disponer de cuota o saldo**. Véase [operación](docs/OPERATIONS.md).
 
-**Estudio musical IA open source, estilo Suno — pero tuyo.**
+**Motores opcionales del backend instalable.**
 Planificación de letras con LLM, multi-motor de audio (GPU remota o CPU
 procedural) y post-producción completa: loudness, stems, mastering por
 referencia y MIDI. Sin dependencias obligatorias de pago, sin GPU local

@@ -1,5 +1,15 @@
 /* Iconos de línea estilo Suno: SVG inline, stroke 1.8, monocromos. */
 const P = {
+  timeline: <><path d="M4 4v16M8 6h12v4H8zM8 14h8v4H8z"/></>,
+  piano: <><rect x="3" y="5" width="18" height="14" rx="1"/><path d="M8 5v14M13 5v14M18 5v14M6 5v7M11 5v7M16 5v7"/></>,
+  cut: <><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.5 7.5L21 20M8.5 16.5L21 4"/></>,
+  home: <path d="M5 5v14M19 5L8 12l11 7V5z"/>,
+  stop: <rect x="6" y="6" width="12" height="12" fill="currentColor" stroke="none"/>,
+  loop: <><path d="M5 8h13l-3-3M19 16H6l3 3M19 8v4M5 16v-4"/></>,
+  record: <circle cx="12" cy="12" r="6" fill="currentColor" stroke="none"/>,
+  upload: <><path d="M12 17V4M7 9l5-5 5 5M4 16v4h16v-4"/></>,
+  wave: <path d="M3 11v2M7 6v12M11 3v18M15 8v8M19 5v14M23 10v4"/>,
+  metronome: <><path d="M9 3h6l4 18H5L9 3zM10 15l6-10M8 17h8"/></>,
   sparkle: (
     <>
       <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
