@@ -3,14 +3,25 @@
 [![CI](https://github.com/eddyflores100-lang/melodia-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/eddyflores100-lang/melodia-studio/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://www.python.org/)
-[![Tests](https://img.shields.io/badge/tests-25%20backend%20%2B%204%20frontend-brightgreen.svg)](#arranque-r%C3%A1pido--quick-start)
+[![Tests](https://img.shields.io/badge/tests-25%20backend%20%2B%2026%20frontend-brightgreen.svg)](#arranque-r%C3%A1pido--quick-start)
+
+**MelodIA v3.3: integración de canciones con voz preparada para tu cuenta.**
+El modo **Canción con voz** permite conectar Hugging Face/ACE-Step con tu token
+y cuota ZeroGPU; MiniMax vía fal.ai es una alternativa opcional que usa saldo.
+La credencial solo vive durante la sesión: no se guarda en el navegador,
+la biblioteca, el repositorio ni los logs de aplicación. Las tareas enviadas
+se conservan y se pueden retomar sin enviar otra generación. No se cambia
+una petición vocal a un instrumental ni a un proveedor de pago automáticamente.
+
+**Verificación vocal:** contratos y errores probados; el intento público real
+fue rechazado por cuota ZeroGPU (180 s solicitados, 152 s disponibles).
+Todavía no se ha verificado audio cantado desde una cuenta autenticada.
 
 **Versión publicada: API conectada automáticamente en Cloudflare Workers.**
 El botón Crear obtiene un plan musical de Cloudflare AI y lo convierte en audio
 instrumental en el navegador. No exige Docker ni una URL manual. Los ajustes
 antiguos `/api/v1` de GitHub Pages se migran automáticamente. El audio se guarda
-en este dispositivo. **La voz cantada no está conectada**: requiere un servicio
-GPU adicional. Véase [operación](docs/OPERATIONS.md).
+en este dispositivo. **La voz cantada requiere autenticar tu proveedor y disponer de cuota o saldo**. Véase [operación](docs/OPERATIONS.md).
 
 **Estudio musical IA open source, estilo Suno — pero tuyo.**
 Planificación de letras con LLM, multi-motor de audio (GPU remota o CPU
@@ -145,7 +156,7 @@ make dev-api       # API en :8000 con reload
 cd frontend && npm run dev   # UI en :5173 con proxy /api
 ```
 
-Estado verificado en esta revisión: **25 pruebas de backend y 4 de frontend**,
+Estado verificado en esta revisión: **25 pruebas de backend y 26 de frontend**,
 compilación Vite correcta y `npm audit` sin vulnerabilidades reportadas.
 Los adaptadores GPU y los extras se probaron mediante contratos simulados;
 la inferencia GPU real y la prueba visual completa siguen pendientes.

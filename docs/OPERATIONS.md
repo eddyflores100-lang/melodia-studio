@@ -14,6 +14,46 @@ el motor local. La configuración reproducible vive en `cloudflare/`.
 El backend Python descrito abajo sigue siendo una alternativa para servidores
 propios con colas, motores GPU y extras; no es el runtime del sitio Pages.
 
+## Canciones con voz y credenciales por sesión
+
+El botón **Canción con voz** abre dos integraciones. ACE-Step usa el Space
+oficial `ACE-Music/Ace-Step-v1.5` y un token de Hugging Face del propio usuario.
+MiniMax usa el endpoint `fal-ai/minimax-music/v2.6` de fal.ai y su propia API key;
+esta opción consume saldo y nunca se selecciona como sustitución automática.
+
+Las credenciales se introducen en un campo de contraseña, se mantienen solo en
+memoria y se envían por HTTPS a la API del estudio, que las reenvía únicamente
+al proveedor elegido. No se escriben en IndexedDB, localStorage, URLs, respuestas
+ni logs de la aplicación. Al cambiar de proveedor o salir del compositor hay
+que volver a introducirlas. No pegues credenciales en conversaciones o commits.
+
+`POST /api/v1/vocal-account` verifica el token con Hugging Face y muestra la
+cuota si el token ya permite consultarla; no exige ampliar permisos de facturación.
+`POST /api/v1/vocal-jobs` planifica una letra original (o preserva exactamente
+la letra aportada) y envía una sola tarea. Su identificador y sus metadatos se
+guardan sin la credencial. `GET /api/v1/vocal-jobs/{engine}/{id}` consulta esa
+tarea, mediante SSE para ACE-Step y polling para fal.ai. **Retomar resultado**
+solo vuelve a consultarla; no envía otra generación. Un timeout del envío se
+marca como resultado desconocido, sin reintento automático, y pide revisar el
+historial antes de permitir un nuevo envío. Cerrar la espera conserva la tarea;
+no cancela ni reembolsa el trabajo del proveedor.
+
+El audio devuelto se valida contra el origen del proveedor, se descarga sin
+la credencial y se conserva en la biblioteca del navegador. Una tarea sin
+archivo de audio no se declara completada. La duración de MiniMax depende
+de la letra y se mide sobre el archivo entregado; no se promete una duración
+exacta que el modelo no permite solicitar.
+
+ZeroGPU tiene cuotas de uso. La prueba pública de esta revisión fue rechazada
+porque el Space exigía reservar 180 s de GPU y quedaban 152 s. El acceso anónimo
+no es un servicio ilimitado; esta revisión no demuestra una generación cantada
+correcta con una cuenta autenticada. No hay compra de créditos, cambio de cuenta,
+rotación de IP ni reintentos para eludir la cuota.
+
+Fuentes de los contratos: [Hugging Face Spaces API](https://huggingface.co/docs/hub/spaces-api-endpoints),
+[Space oficial de ACE-Step](https://huggingface.co/spaces/ACE-Music/Ace-Step-v1.5),
+[MiniMax Music 2.6](https://fal.ai/models/fal-ai/minimax-music/v2.6/api).
+
 ## Motor local
 
 El motor del navegador sintetiza instrumentales con presets; no es un modelo

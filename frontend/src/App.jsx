@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { getHealth, getEngines, getGenres, getApiBase, setApiBase, getTrack, listTracks } from './api.js'
-import { loadLocalTracks, saveLocalTrack, deleteLocalTrack } from './localLibrary.js'
+import { loadLocalTracks, saveLocalTrack, savePendingTrack, deleteLocalTrack } from './localLibrary.js'
 import { GENRE_LIST } from './localEngine.js'
 import { makeT } from './i18n.js'
 import Icon from './components/Icons.jsx'
@@ -12,6 +12,7 @@ import PlayerBar from './components/PlayerBar.jsx'
 export default function App() {
   const [lang, setLang] = useState(() => localStorage.getItem('melodia.lang') || 'es')
   const [storageError, setStorageError] = useState('')
+  const [resumeTrack, setResumeTrack] = useState(null)
   const [tab, setTab] = useState('create')
   const [enginesData, setEnginesData] = useState(null)
   const [genres, setGenres] = useState([])
@@ -89,7 +90,9 @@ export default function App() {
   const onCreated = useCallback((accepted) => {
     setTab('create')
     if (accepted._local) {
-      saveLocalTrack(accepted).catch(() => setStorageError(t('storageError')))
+      const save = accepted.audio_url ? saveLocalTrack : savePendingTrack
+      save(accepted).catch(() => setStorageError(t('storageError')))
+      if (accepted._vocal) setResumeTrack(['completed','failed'].includes(accepted.status) ? null : accepted)
       // Track del motor local: audio ya listo (Blob WAV), sin polling.
       setLibrary((lib) => [accepted, ...lib.filter((x) => x.id !== accepted.id)])
       setActive(accepted)
@@ -134,7 +137,7 @@ export default function App() {
           <span className="sb-logo">N///</span>
           <div>
             <h1>MelodIA</h1>
-            <p>STUDIO V3.1 // DSP</p>
+            <p>STUDIO V3.3 // DSP</p>
           </div>
         </div>
 
@@ -200,7 +203,7 @@ export default function App() {
             <>
               <div className="studio-strip">
                 <span className="dot" />
-                <b>N/// MELODIA STUDIO V3.1</b>
+                <b>N/// MELODIA STUDIO V3.3</b>
                 <span>
                   {connected === false
                     ? `// ${t('apiOffline')}`
@@ -214,12 +217,12 @@ export default function App() {
               <div className="lib-head">
                 <h2>{t('create')}</h2>
               </div>
-              <Composer browserRender={enginesData?.mode === 'browser-render'} lang={lang} t={t} engines={engines} genres={genres} onCreated={onCreated} onLocalProgress={onLocalProgress} />
+              <Composer clearResume={() => setResumeTrack(null)} resumeTrack={resumeTrack} browserRender={enginesData?.mode === 'browser-render'} lang={lang} t={t} engines={engines} genres={genres} onCreated={onCreated} onLocalProgress={onLocalProgress} />
               {active && <StatusCard track={active} t={t} onRetry={() => setActive(null)} />}
             </>
           )}
           {tab === 'library' && (
-            <Library tracks={library} t={t} lang={lang} onPlay={playTrack} onDelete={removeTrack} onRefresh={refreshLibrary} />
+            <Library tracks={library} t={t} lang={lang} onPlay={playTrack} onDelete={removeTrack} onRefresh={refreshLibrary} onResume={(track) => { setResumeTrack(track); setActive(track); setTab('create') }} />
           )}
         </div>
 

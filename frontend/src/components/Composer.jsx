@@ -1,18 +1,32 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { compose, uploadReference, getApiBase, getEngines, requestPlan } from '../api.js'
+import { connectHfAccount, startVocal, observeVocal } from '../vocalClient.js'
 import { renderLocal } from '../localRenderer.js'
 import { MOODS, VOCALS } from '../i18n.js'
 import Icon from './Icons.jsx'
 
 const DURATIONS = [15, 30, 45, 60, 90, 120, 180, 240]
 
-export default function Composer({ browserRender, lang, t, engines, genres, onCreated, onLocalProgress }) {
+export default function Composer({ resumeTrack, clearResume, browserRender, lang, t, engines, genres, onCreated, onLocalProgress }) {
   const [form, setForm] = useState({
-    prompt: '', genre: '', mood: '', vocal_style: '',
+    lyrics: '', prompt: '', genre: '', mood: '', vocal_style: '',
     language: lang === 'en' ? 'en' : 'es',
     instrumental: false, duration_s: 45, engine: 'auto',
     want_loudness: true, want_stems: false, want_mastering: false, want_midi: false,
   })
+  const [musicAccount, setMusicAccount] = useState(null)
+  const [checkingAccount, setCheckingAccount] = useState(false)
+  const [providerKey, setProviderKey] = useState('')
+  useEffect(() => { setMusicAccount(null) }, [providerKey,form.engine])
+  const waitController = useRef(null)
+  const mounted = useRef(true)
+  const [submissionUncertain, setSubmissionUncertain] = useState(false)
+  const isVocal = ['ace-step-hf','minimax-fal'].includes(form.engine)
+  useEffect(() => { mounted.current=true; return () => { mounted.current=false; waitController.current?.abort() } }, [])
+  useEffect(() => { setProviderKey('') }, [form.engine])
+  useEffect(() => {
+    if (resumeTrack) setForm(f => ({...f, prompt:resumeTrack.prompt, lyrics:resumeTrack.lyrics || '', engine:resumeTrack.engine, instrumental:false, duration_s:resumeTrack.duration_s || 45}))
+  }, [resumeTrack?.id])
   const [refFile, setRefFile] = useState(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -21,10 +35,12 @@ export default function Composer({ browserRender, lang, t, engines, genres, onCr
   const [localFallback, setLocalFallback] = useState(false)
   const isLocal = form.engine === 'local'
   const clientRender = isLocal || (browserRender && ['auto', 'cloud'].includes(form.engine))
-  const maxDuration = clientRender ? 120 : 240
+  const maxDuration = clientRender || isVocal ? 120 : 240
   useEffect(() => {
-    if (browserRender) setForm((f) => ({ ...f, instrumental: true, duration_s: Math.min(120, f.duration_s), want_stems: false, want_mastering: false, want_midi: false }))
+    if (browserRender) setForm((f) => ({ ...f, instrumental: !['ace-step-hf','minimax-fal'].includes(f.engine), duration_s: Math.min(120, f.duration_s), want_stems: false, want_mastering: false, want_midi: false }))
   }, [browserRender])
+
+  useEffect(() => { if (isVocal) setForm(f=>({...f,instrumental:false,want_loudness:false,want_mastering:false,want_stems:false,want_midi:false})) }, [isVocal])
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }))
 
@@ -42,8 +58,22 @@ export default function Composer({ browserRender, lang, t, engines, genres, onCr
     setErrHint(false)
     setLocalFallback(false)
     if (form.prompt.trim().length < 3) { setErr(t('prompt')); return }
+    if (isVocal && !providerKey.trim()) { setErr(t('needMusicKey')); return }
     setBusy(true)
+    let pending = resumeTrack
     try {
+      if (isVocal) {
+        if (form.engine === 'ace-step-hf' && !musicAccount) setMusicAccount(await connectHfAccount(providerKey.trim()))
+        if (!pending) {
+          onLocalProgress?.({id:'planning-vocals',stage:'planning',status:'planning',progress:5,_preview:true})
+          pending = await startVocal({...form, duration_s:Math.min(120,form.duration_s)}, providerKey.trim())
+          onCreated(pending)
+        }
+        waitController.current = new AbortController()
+        const track = await observeVocal(pending,providerKey.trim(),onLocalProgress,{signal:waitController.current.signal})
+        onCreated(track)
+        return
+      }
       if (isLocal) { await runLocal(); return }
       const remoteInfo = browserRender ? { mode: 'browser-render' } : await getEngines()
       if (remoteInfo.mode === 'browser-render' && ['auto', 'cloud'].includes(form.engine)) {
@@ -61,6 +91,14 @@ export default function Composer({ browserRender, lang, t, engines, genres, onCr
       const accepted = await compose(payload)
       onCreated(accepted)
     } catch (ex) {
+      if (!mounted.current) return
+      if (ex.code === 'submission_unknown') setSubmissionUncertain(true)
+      if (pending?._vocal) {
+        const terminal = ['provider_quota_or_error','no_audio','invalid_audio'].includes(ex.code)
+        onCreated({...pending,status:terminal?'failed':'queued',stage:terminal?'failed':'queued',error:ex.name === 'AbortError' ? t('waitingSaved') : ex.message})
+        setErr(ex.name === 'AbortError' ? t('waitingSaved') : ex.message)
+        return
+      }
       onLocalProgress?.({ id: 'compose-error', status: 'failed', stage: 'failed', progress: 0, error: String(ex.message || ex), _preview: true })
       // Backend inalcanzable (red / 404 / 405 / 501): fallback honesto al motor
       // local del navegador — música de verdad, no simulada.
@@ -78,9 +116,29 @@ export default function Composer({ browserRender, lang, t, engines, genres, onCr
 
   return (
     <section className="composer-card">
-      {!isLocal && browserRender && <p className="hint" role="status">{t('cloudHint')}</p>}
+      {!isLocal && !isVocal && browserRender && <p className="hint" role="status">{t('cloudHint')}</p>}
       {isLocal && <p className="hint" role="status">{t('localHint')}</p>}
       <form onSubmit={submit}>
+        {browserRender && <div className="prompt-tools">
+          <button type="button" disabled={busy} className={'tool-chip'+(!isVocal?' on':'')} onClick={() => { clearResume?.(); setForm(f=>({...f,engine:'auto',instrumental:true})) }}>{t('instrumentalShort')}</button>
+          <button type="button" disabled={busy} className={'tool-chip'+(isVocal?' on':'')} onClick={() => { setForm(f=>({...f,engine:'ace-step-hf',instrumental:false,want_stems:false,want_midi:false,want_mastering:false})) }}>{t('vocalSong')}</button>
+        </div>}
+        {isVocal && <div className="vocal-setup">
+          <label className="field"><span>{t('musicProvider')}</span>
+            <select disabled={busy || !!resumeTrack} value={form.engine} onChange={e=>set('engine',e.target.value)}>
+              <option value="ace-step-hf">ACE-Step · Hugging Face · ZeroGPU</option>
+              <option value="minimax-fal">MiniMax Music 2.6 · fal.ai</option>
+            </select>
+          </label>
+          <p className="hint">{form.engine==='ace-step-hf'?t('hfQuotaHint'):t('falCreditHint')}</p>
+          <label className="field"><span>{form.engine==='ace-step-hf'?'Hugging Face token':'fal.ai API key'}</span>
+            <input type="password" autoComplete="off" spellCheck={false} maxLength={512} value={providerKey} disabled={busy || checkingAccount} onChange={e=>setProviderKey(e.target.value)} placeholder={form.engine==='ace-step-hf'?'hf_…':t('keyPlaceholder')} />
+          </label>
+          {form.engine==='ace-step-hf' && <button type="button" className="btn" disabled={busy || checkingAccount || !providerKey.trim()} onClick={async()=>{setCheckingAccount(true);setErr('');try{setMusicAccount(await connectHfAccount(providerKey.trim()))}catch(error){setErr(error.message)}finally{setCheckingAccount(false)}}}>{checkingAccount?t('connecting'):t('connectMusicAccount')}</button>}
+          {musicAccount && <p role="status" className="hint">{t('accountConnected')}: {musicAccount.username}{musicAccount.quota ? ` · ${Math.floor(musicAccount.quota.remaining_s)} s GPU` : ''}</p>}
+          <p className="hint">{t('ephemeralKey')} <a href={form.engine==='ace-step-hf'?'https://huggingface.co/settings/tokens':'https://fal.ai/dashboard/keys'} target="_blank" rel="noreferrer">{t('getMusicKey')}</a></p>
+          {resumeTrack && <p className="hint">{t('resumeHint')} <button type="button" className="btn" disabled={busy} onClick={clearResume}>{t('newSong')}</button></p>}
+        </div>}
         <div className="prompt-wrap">
           <div className="mhead" style={{ padding: '14px 18px 0' }}>
             {t('ideaModule')}
@@ -90,16 +148,18 @@ export default function Composer({ browserRender, lang, t, engines, genres, onCr
             className="prompt-input"
             rows={3}
             maxLength={2000}
-            value={form.prompt}
+            disabled={busy || !!resumeTrack} value={form.prompt}
             placeholder={t('promptPh')}
             onChange={(e) => set('prompt', e.target.value)}
           />
         </div>
 
+        {isVocal && <label className="field vocal-lyrics"><span>{t('songLyrics')}</span><textarea rows={6} maxLength={3500} value={form.lyrics} disabled={busy || !!resumeTrack} onChange={e=>set('lyrics',e.target.value)} placeholder={t('lyricsAuto')} /></label>}
+
         <div className="prompt-tools">
           <button
             type="button"
-            disabled={clientRender} className={'tool-chip' + (form.instrumental ? ' on' : '')}
+            disabled={clientRender || isVocal} className={'tool-chip' + (form.instrumental ? ' on' : '')}
             onClick={() => set('instrumental', !form.instrumental)}
           >
             <Icon name="music" size={15} />
@@ -107,7 +167,7 @@ export default function Composer({ browserRender, lang, t, engines, genres, onCr
           </button>
           <button
             type="button"
-            className={'tool-chip' + (form.want_loudness ? ' on' : '')}
+            disabled={isVocal} className={'tool-chip' + (form.want_loudness ? ' on' : '')}
             onClick={() => set('want_loudness', !form.want_loudness)}
             title={t('loudnessHint')}
           >
@@ -164,7 +224,7 @@ export default function Composer({ browserRender, lang, t, engines, genres, onCr
               </label>
             </div>
 
-            <div className="slider-row">
+            {form.engine !== 'minimax-fal' && <div className="slider-row">
               <div className="slider-head">
                 <span>{t('duration')}</span>
                 <span className="slider-val">{form.duration_s} {t('seconds')}</span>
@@ -176,7 +236,7 @@ export default function Composer({ browserRender, lang, t, engines, genres, onCr
                 onChange={(e) => set('duration_s', Number(e.target.value))}
               />
               <datalist id="durmarks">{DURATIONS.map((d) => <option key={d} value={d} />)}</datalist>
-            </div>
+            </div>}
 
             <div className="grid2" style={{ marginTop: 14 }}>
               <label className="field">
@@ -185,8 +245,8 @@ export default function Composer({ browserRender, lang, t, engines, genres, onCr
                   <option value="auto">{t('engineAuto')}</option>
                   <option value="local">{t('localEngine')}</option>
                   {engines.map((en) => (
-                    <option key={en.id} value={en.id} disabled={!en.available}>
-                      {en.name} — {en.available ? t('available') : `${t('unavailable')} (${en.detail})`}
+                    <option key={en.id} value={en.id} disabled={!en.available && !en.setup_required}>
+                      {en.name} — {en.setup_required ? t('connectAccount') : en.available ? t('available') : `${t('unavailable')} (${en.detail})`}
                     </option>
                   ))}
                 </select>
@@ -196,11 +256,11 @@ export default function Composer({ browserRender, lang, t, engines, genres, onCr
 
             <div className="chips">
               <label className={'chip' + (form.want_stems ? ' on' : '')}>
-                <input type="checkbox" disabled={clientRender} checked={form.want_stems} onChange={(e) => set('want_stems', e.target.checked)} />
+                <input type="checkbox" disabled={clientRender || isVocal} checked={form.want_stems} onChange={(e) => set('want_stems', e.target.checked)} />
                 <b>{t('stems')}</b><small>{t('stemsHint')}</small>
               </label>
               <label className={'chip' + (form.want_mastering ? ' on' : '')}>
-                <input type="checkbox" disabled={clientRender} checked={form.want_mastering} onChange={(e) => set('want_mastering', e.target.checked)} />
+                <input type="checkbox" disabled={clientRender || isVocal} checked={form.want_mastering} onChange={(e) => set('want_mastering', e.target.checked)} />
                 <b>{t('mastering')}</b><small>{t('masteringHint')}</small>
               </label>
               {form.want_mastering && (
@@ -210,7 +270,7 @@ export default function Composer({ browserRender, lang, t, engines, genres, onCr
                 </label>
               )}
               <label className={'chip' + (form.want_midi ? ' on' : '')}>
-                <input type="checkbox" disabled={clientRender} checked={form.want_midi} onChange={(e) => set('want_midi', e.target.checked)} />
+                <input type="checkbox" disabled={clientRender || isVocal} checked={form.want_midi} onChange={(e) => set('want_midi', e.target.checked)} />
                 <b>{t('midi')}</b><small>{t('midiHint')}</small>
               </label>
             </div>
@@ -220,15 +280,17 @@ export default function Composer({ browserRender, lang, t, engines, genres, onCr
         {err && (
           <div className="error-box">
             {t('errorLabel')}: {err}
+            {submissionUncertain && <button type="button" className="btn" onClick={() => { setSubmissionUncertain(false); setErr('') }}>{t('reviewedHistory')}</button>}
             {errHint && <><br /><small>{t('backendHint')}</small></>}
             {localFallback && <button type="button" className="btn" disabled={busy} onClick={async () => { const request = { ...form, engine: 'local', instrumental: true, duration_s: Math.min(120, form.duration_s), want_stems: false, want_mastering: false, want_midi: false }; setForm(request); setErr(''); setLocalFallback(false); setBusy(true); try { await runLocal(request) } catch (error) { setErr(error.message) } finally { setBusy(false) } }}>{t('localEngine')}</button>}
           </div>
         )}
 
+        {busy && isVocal && resumeTrack && <button type="button" className="btn" onClick={() => waitController.current?.abort()}>{t('leaveQueued')}</button>}
         <div className="compose-row">
-          <button className="btn primary big" disabled={busy}>
+          <button className="btn primary big" disabled={busy || checkingAccount || submissionUncertain}>
             <Icon name="sparkle" size={16} />
-            {busy ? t('composing') : t('composeBtn')}
+            {busy ? t('composing') : resumeTrack && isVocal ? t('resumeSong') : isVocal && form.engine==='minimax-fal' ? t('createPaidSong') : t('composeBtn')}
           </button>
         </div>
       </form>
