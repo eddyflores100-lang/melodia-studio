@@ -553,9 +553,9 @@ export async function composeLocal(req, onStage = () => {}) {
   return {
     id: `local-${plan.seed.toString(36)}-${Date.now().toString(36)}`,
     status: 'completed', stage: 'completed', progress: 100,
-    title: plan.title, bpm: plan.bpm, key: plan.key,
+    title: req.title || plan.title, bpm: plan.bpm, key: plan.key,
     prompt: req.prompt, instrumental: true, created_at: new Date().toISOString(),
-    genre: plan.genreId, engine: 'local-webaudio', planner: 'local',
+    genre: plan.genreId, engine: 'local-webaudio', planner: req.planner || 'local',
     duration_s: Math.round(dur), audio_url: audioUrl,
     want_loudness: req.want_loudness !== false, want_stems: false,
     want_mastering: false, want_midi: false,

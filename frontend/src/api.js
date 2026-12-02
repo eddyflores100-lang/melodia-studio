@@ -3,7 +3,9 @@
    un backend real: ?api=http://host:puerto en la URL, o el campo "Backend API"
    de la barra lateral (se guarda en localStorage). */
 
-const DEFAULT_BASE = '/api/v1'
+export const CLOUD_API = 'https://melodia-api.eddyflores100.workers.dev/api/v1'
+const isPages = () => typeof window !== 'undefined' && window.location.hostname === 'eddyflores100-lang.github.io'
+const defaultBase = () => isPages() ? CLOUD_API : '/api/v1'
 
 function normalize(u) {
   let s = String(u || '').trim().replace(/\/+$/, '')
@@ -14,10 +16,13 @@ function normalize(u) {
 }
 
 export function getApiBase() {
-  if (typeof window === 'undefined') return DEFAULT_BASE
+  if (typeof window === 'undefined') return defaultBase()
   const q = new URLSearchParams(window.location.search).get('api')
   if (q) localStorage.setItem('melodia.apiBase', normalize(q))
-  return normalize(localStorage.getItem('melodia.apiBase')) || DEFAULT_BASE
+  const saved = normalize(localStorage.getItem('melodia.apiBase'))
+  // Migrate the old Pages setting, which incorrectly targeted GitHub as an API.
+  if (isPages() && saved === '/api/v1') { localStorage.removeItem('melodia.apiBase'); return CLOUD_API }
+  return saved || defaultBase()
 }
 
 export function setApiBase(u) {
@@ -46,6 +51,9 @@ async function req(path, opts) {
   }
   return r.json()
 }
+
+export const getHealth = () => req('/health')
+export const requestPlan = (payload) => req('/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
 
 export const getEngines = () => req('/engines')
 export const getGenres = () => req('/genres')

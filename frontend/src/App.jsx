@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { getEngines, getGenres, getApiBase, setApiBase, getTrack, listTracks } from './api.js'
+import { getHealth, getEngines, getGenres, getApiBase, setApiBase, getTrack, listTracks } from './api.js'
 import { loadLocalTracks, saveLocalTrack, deleteLocalTrack } from './localLibrary.js'
 import { GENRE_LIST } from './localEngine.js'
 import { makeT } from './i18n.js'
@@ -32,7 +32,8 @@ export default function App() {
       setLibrary((prev) => [...new Map([...saved, ...prev].map((x) => [x.id, x])).values()])
     } catch { setStorageError(makeT(localStorage.getItem('melodia.lang') || 'es')('storageError')) }
     try {
-      const data = await listTracks()
+      const health = await getHealth()
+      const data = health.storage === 'browser' ? { tracks: [] } : await listTracks()
       // Los tracks locales se restauran desde IndexedDB:
       // se mezclan encima de lo que devuelva el backend.
       setLibrary((prev) => {
@@ -155,7 +156,8 @@ export default function App() {
           </button>
         </nav>
 
-        <div className="sb-api">
+        <details className="sb-api">
+          <summary>{t('connectionSettings')}</summary>
           <label>
             <span className={`dot ${dot}`} />
             {t('apiSection')}
@@ -171,7 +173,7 @@ export default function App() {
             <button onClick={connect}>{t('apiConnect')}</button>
           </div>
           <span className="hint">{apiUrl}</span>
-        </div>
+        </details>
 
         <div className="sb-foot">
           <button className="sb-lang" onClick={toggleLang}>
@@ -202,6 +204,8 @@ export default function App() {
                 <span>
                   {connected === false
                     ? `// ${t('apiOffline')}`
+                    : connected === true && enginesData?.mode === 'browser-render'
+                      ? `// ${t('cloudConnected')}`
                     : engines.length > 0
                       ? `// ${engines.filter((e) => e.available).length}/${engines.length} ${t('enginesOnline')}`
                       : `// ${t('connecting')}`}
@@ -210,7 +214,7 @@ export default function App() {
               <div className="lib-head">
                 <h2>{t('create')}</h2>
               </div>
-              <Composer lang={lang} t={t} engines={engines} genres={genres} onCreated={onCreated} onLocalProgress={onLocalProgress} />
+              <Composer browserRender={enginesData?.mode === 'browser-render'} lang={lang} t={t} engines={engines} genres={genres} onCreated={onCreated} onLocalProgress={onLocalProgress} />
               {active && <StatusCard track={active} t={t} onRetry={() => setActive(null)} />}
             </>
           )}

@@ -5,6 +5,13 @@
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://www.python.org/)
 [![Tests](https://img.shields.io/badge/tests-25%20backend%20%2B%204%20frontend-brightgreen.svg)](#arranque-r%C3%A1pido--quick-start)
 
+**Versión publicada: API conectada automáticamente en Cloudflare Workers.**
+El botón Crear obtiene un plan musical de Cloudflare AI y lo convierte en audio
+instrumental en el navegador. No exige Docker ni una URL manual. Los ajustes
+antiguos `/api/v1` de GitHub Pages se migran automáticamente. El audio se guarda
+en este dispositivo. **La voz cantada no está conectada**: requiere un servicio
+GPU adicional. Véase [operación](docs/OPERATIONS.md).
+
 **Estudio musical IA open source, estilo Suno — pero tuyo.**
 Planificación de letras con LLM, multi-motor de audio (GPU remota o CPU
 procedural) y post-producción completa: loudness, stems, mastering por

@@ -1,5 +1,19 @@
 # MelodIA: operación y límites
 
+## API publicada en Cloudflare
+
+La web usa `https://melodia-api.eddyflores100.workers.dev/api/v1` por defecto.
+Las rutas `/health`, `/genres`, `/engines` y `/plan` están desplegadas; `/plan`
+usa Workers AI (Qwen 3.8) para título, género, tempo y tonalidad. El navegador
+renderiza el WAV y lo guarda en IndexedDB. La API declara este reparto mediante
+`storage: browser` y `mode: browser-render`; no finge disponer de una biblioteca
+remota ni de generación cantada. Se limita a cinco planes por minuto por IP.
+Los errores o límites del proveedor se muestran y permiten elegir explícitamente
+el motor local. La configuración reproducible vive en `cloudflare/`.
+
+El backend Python descrito abajo sigue siendo una alternativa para servidores
+propios con colas, motores GPU y extras; no es el runtime del sitio Pages.
+
 ## Motor local
 
 El motor del navegador sintetiza instrumentales con presets; no es un modelo

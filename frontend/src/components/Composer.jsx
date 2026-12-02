@@ -1,12 +1,12 @@
-import React, { useState } from 'react'
-import { compose, uploadReference, getApiBase } from '../api.js'
+import React, { useEffect, useState } from 'react'
+import { compose, uploadReference, getApiBase, getEngines, requestPlan } from '../api.js'
 import { renderLocal } from '../localRenderer.js'
 import { MOODS, VOCALS } from '../i18n.js'
 import Icon from './Icons.jsx'
 
 const DURATIONS = [15, 30, 45, 60, 90, 120, 180, 240]
 
-export default function Composer({ lang, t, engines, genres, onCreated, onLocalProgress }) {
+export default function Composer({ browserRender, lang, t, engines, genres, onCreated, onLocalProgress }) {
   const [form, setForm] = useState({
     prompt: '', genre: '', mood: '', vocal_style: '',
     language: lang === 'en' ? 'en' : 'es',
@@ -20,14 +20,18 @@ export default function Composer({ lang, t, engines, genres, onCreated, onLocalP
   const [advOpen, setAdvOpen] = useState(false)
   const [localFallback, setLocalFallback] = useState(false)
   const isLocal = form.engine === 'local'
-  const maxDuration = isLocal ? 120 : 240
+  const clientRender = isLocal || (browserRender && ['auto', 'cloud'].includes(form.engine))
+  const maxDuration = clientRender ? 120 : 240
+  useEffect(() => {
+    if (browserRender) setForm((f) => ({ ...f, instrumental: true, duration_s: Math.min(120, f.duration_s), want_stems: false, want_mastering: false, want_midi: false }))
+  }, [browserRender])
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }))
 
   // Render 100% en el navegador: el mismo DSP del backend portado a JS.
-  async function runLocal() {
+  async function runLocal(request = form) {
     const localId = `local-${Date.now()}`
-    const track = await renderLocal(form, (stage, progress) =>
+    const track = await renderLocal(request, (stage, progress) =>
       onLocalProgress?.({ id: localId, status: 'running', stage, progress, _preview: true }))
     onCreated(track)
   }
@@ -40,7 +44,14 @@ export default function Composer({ lang, t, engines, genres, onCreated, onLocalP
     if (form.prompt.trim().length < 3) { setErr(t('prompt')); return }
     setBusy(true)
     try {
-      if (form.engine === 'local') { await runLocal(); return }
+      if (isLocal) { await runLocal(); return }
+      const remoteInfo = browserRender ? { mode: 'browser-render' } : await getEngines()
+      if (remoteInfo.mode === 'browser-render' && ['auto', 'cloud'].includes(form.engine)) {
+        onLocalProgress?.({ id: 'planning-cloud', status: 'planning', stage: 'planning', progress: 5, _preview: true })
+        const { plan } = await requestPlan({ ...form, duration_s: Math.min(120, form.duration_s) })
+        await runLocal({ ...form, ...plan, instrumental: true })
+        return
+      }
       if (form.want_mastering && !refFile) throw new Error(t('chooseRef'))
       const payload = { ...form, genre: form.genre || undefined, seed: undefined }
       if (form.want_mastering && refFile) {
@@ -50,9 +61,10 @@ export default function Composer({ lang, t, engines, genres, onCreated, onLocalP
       const accepted = await compose(payload)
       onCreated(accepted)
     } catch (ex) {
+      onLocalProgress?.({ id: 'compose-error', status: 'failed', stage: 'failed', progress: 0, error: String(ex.message || ex), _preview: true })
       // Backend inalcanzable (red / 404 / 405 / 501): fallback honesto al motor
       // local del navegador — música de verdad, no simulada.
-      if (form.engine === 'auto' && (ex.network || [404, 405, 501].includes(ex.status))) {
+      if (form.engine === 'auto' && (ex.network || [404, 405, 501, 502, 503, 429].includes(ex.status))) {
         setErr(`${t('connFail')} ${getApiBase()}`)
         setErrHint(true)
         setLocalFallback(true)
@@ -66,6 +78,7 @@ export default function Composer({ lang, t, engines, genres, onCreated, onLocalP
 
   return (
     <section className="composer-card">
+      {!isLocal && browserRender && <p className="hint" role="status">{t('cloudHint')}</p>}
       {isLocal && <p className="hint" role="status">{t('localHint')}</p>}
       <form onSubmit={submit}>
         <div className="prompt-wrap">
@@ -86,7 +99,7 @@ export default function Composer({ lang, t, engines, genres, onCreated, onLocalP
         <div className="prompt-tools">
           <button
             type="button"
-            disabled={isLocal} className={'tool-chip' + (form.instrumental ? ' on' : '')}
+            disabled={clientRender} className={'tool-chip' + (form.instrumental ? ' on' : '')}
             onClick={() => set('instrumental', !form.instrumental)}
           >
             <Icon name="music" size={15} />
@@ -137,7 +150,7 @@ export default function Composer({ lang, t, engines, genres, onCreated, onLocalP
               </label>
               <label className="field">
                 <span>{t('vocalStyle')}</span>
-                <select value={form.vocal_style} onChange={(e) => set('vocal_style', e.target.value)} disabled={form.instrumental || isLocal}>
+                <select value={form.vocal_style} onChange={(e) => set('vocal_style', e.target.value)} disabled={form.instrumental || clientRender}>
                   <option value="">{t('moodAuto')}</option>
                   {VOCALS.filter(Boolean).map((v) => <option key={v} value={v}>{v}</option>)}
                 </select>
@@ -183,11 +196,11 @@ export default function Composer({ lang, t, engines, genres, onCreated, onLocalP
 
             <div className="chips">
               <label className={'chip' + (form.want_stems ? ' on' : '')}>
-                <input type="checkbox" disabled={isLocal} checked={form.want_stems} onChange={(e) => set('want_stems', e.target.checked)} />
+                <input type="checkbox" disabled={clientRender} checked={form.want_stems} onChange={(e) => set('want_stems', e.target.checked)} />
                 <b>{t('stems')}</b><small>{t('stemsHint')}</small>
               </label>
               <label className={'chip' + (form.want_mastering ? ' on' : '')}>
-                <input type="checkbox" disabled={isLocal} checked={form.want_mastering} onChange={(e) => set('want_mastering', e.target.checked)} />
+                <input type="checkbox" disabled={clientRender} checked={form.want_mastering} onChange={(e) => set('want_mastering', e.target.checked)} />
                 <b>{t('mastering')}</b><small>{t('masteringHint')}</small>
               </label>
               {form.want_mastering && (
@@ -197,7 +210,7 @@ export default function Composer({ lang, t, engines, genres, onCreated, onLocalP
                 </label>
               )}
               <label className={'chip' + (form.want_midi ? ' on' : '')}>
-                <input type="checkbox" disabled={isLocal} checked={form.want_midi} onChange={(e) => set('want_midi', e.target.checked)} />
+                <input type="checkbox" disabled={clientRender} checked={form.want_midi} onChange={(e) => set('want_midi', e.target.checked)} />
                 <b>{t('midi')}</b><small>{t('midiHint')}</small>
               </label>
             </div>
@@ -208,7 +221,7 @@ export default function Composer({ lang, t, engines, genres, onCreated, onLocalP
           <div className="error-box">
             {t('errorLabel')}: {err}
             {errHint && <><br /><small>{t('backendHint')}</small></>}
-            {localFallback && <button type="button" className="btn" disabled={busy} onClick={() => { setForm((f) => ({ ...f, engine: 'local', instrumental: true, duration_s: Math.min(120, f.duration_s), want_stems: false, want_mastering: false, want_midi: false })); setErr(''); setLocalFallback(false) }}>{t('localEngine')}</button>}
+            {localFallback && <button type="button" className="btn" disabled={busy} onClick={async () => { const request = { ...form, engine: 'local', instrumental: true, duration_s: Math.min(120, form.duration_s), want_stems: false, want_mastering: false, want_midi: false }; setForm(request); setErr(''); setLocalFallback(false); setBusy(true); try { await runLocal(request) } catch (error) { setErr(error.message) } finally { setBusy(false) } }}>{t('localEngine')}</button>}
           </div>
         )}
 
