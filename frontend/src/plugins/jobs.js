@@ -5,11 +5,12 @@ const timed = ms => ({credentials:'omit',redirect:'error',signal:AbortSignal.tim
 function jobEndpoint(plugin) { return originOf(plugin)+'/gradio_api/call/'+plugin.endpoint }
 export async function submitGpu(task,account,{fetcher=fetch,save}={}) {
   const choices=[...(account?.plugins || []),...gpuPlugins].filter(p=>p.modes.includes(task.mode))
-  const checks=await Promise.allSettled(choices.map(p=>probe(p,task,fetcher)))
+  // Start probes together, but a slower backup must not delay the preferred plugin.
+  const checks=choices.map(p=>probe(p,task,fetcher).then(value=>({value}),error=>({error})))
   const diagnostics=[]
   for (const [index,p] of choices.entries()) {
-    const check=checks[index]
-    if(check.status==='rejected') { diagnostics.push(p.name+' · '+check.reason.message);continue }
+    const check=await checks[index]
+    if(check.error) { diagnostics.push(p.name+' · '+check.error.message);continue }
     const job={id:'local-plugin-'+crypto.randomUUID(),_plugin:true,_local:true,engine:p.id,plugin_host:p.host,plugin_name:p.name,title:task.prompt.slice(0,100),prompt:task.prompt,genre:task.genre,lyrics:task.lyrics,
       instrumental:task.mode!=='voice',account:account?.username || null,status:'submitting',created_at:new Date().toISOString(),requested_duration_s:task.duration_s}
     // Write intent before posting. A crash or an ambiguous reply never triggers an automatic repost.

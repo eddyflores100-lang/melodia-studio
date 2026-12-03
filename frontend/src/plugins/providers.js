@@ -56,7 +56,7 @@ export async function ownedPlugins(username,token,fetcher=fetch) {
 }
 export async function probe(plugin,task,fetcher=fetch) {
   const url=originOf(plugin)+'/gradio_api/info'
-  const response=await fetcher(url,{signal:AbortSignal.timeout(8000),credentials:'omit'})
+  const response=await fetcher(url,{signal:AbortSignal.timeout(20000),credentials:'omit'})
   if(!response.ok) throw new Error('API no disponible ('+response.status+').')
   const schema=(await response.json()).named_endpoints?.['/'+plugin.endpoint]
   if (!Array.isArray(schema?.parameters) || schema.returns?.[0]?.component!=='Audio') throw new Error('API de audio incompatible.')
