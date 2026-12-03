@@ -10,12 +10,14 @@
 La aplicación abre directamente en **Consola**. Importa un archivo de audio, graba una toma con el micrófono o usa **Biblioteca → Abrir en consola**. La sesión inicial contiene tres pistas de audio y un teclado MIDI vacíos.
 
 - **Arreglo:** mueve, corta, recorta y duplica clips; ajusta fundidos y recupera cambios con deshacer/rehacer.
-- **Mezclador:** volumen, panorama, solo, silencio, EQ de tres bandas, envíos de reverberación y delay, medidores estéreo y compresor master.
-- **Piano roll:** escribe notas, cambia su duración e intensidad, cuantiza, transpón y descarga MIDI.
-- **Exportación:** mezcla completa o pista seleccionada en WAV estéreo PCM de 16/24 bits a 44,1/48 kHz. La normalización opcional mide el pico de la mezcla.
+- **Mezclador:** volumen, panorama, solo, silencio, EQ de cuatro bandas, envíos de reverberación y delay, medidores estéreo, compresor de canal y compresor master.
+- **Piano roll:** escribe notas, cambia su duración e intensidad, cuantiza, transpón y descarga MIDI. Inserta progresiones de acordes o arpegios y edita sus velocidades.
+- **Exportación:** mezcla, pista seleccionada o paquete ZIP de stems alineados. Exporta WAV de 16/24 bits o flotante de 32 bits a 44,1, 48, 88,2 o 96 kHz. La normalización opcional mide el pico de la mezcla.
 - **Proyectos:** guardado local en este navegador. Desde Archivo puedes descargar una sesión `.melodia` con el audio y abrirla en otro dispositivo. Hasta 16 pistas y 10 minutos; los formatos de importación dependen del decodificador del navegador.
 
-**Crear con IA** es una sección separada. La consola y la exportación funcionan sin cuenta de generación.
+[Estudio DAW](https://eddyflores100-lang.github.io/melodia-studio/#studio) · [Crear Pro](https://eddyflores100-lang.github.io/melodia-studio/#create-pro) · [MIDI](https://eddyflores100-lang.github.io/melodia-studio/#piano) · [Biblioteca](https://eddyflores100-lang.github.io/melodia-studio/#library) · [Now Playing](https://eddyflores100-lang.github.io/melodia-studio/#mixer) · [Master](https://eddyflores100-lang.github.io/melodia-studio/#master) · [Diez diseños originales](https://eddyflores100-lang.github.io/melodia-studio/#designs).
+
+**Crear con IA** está disponible en el generador del DAW y en su propia estación. La consola y la exportación funcionan sin cuenta de generación.
 El modo **Canción con voz** permite conectar Hugging Face/ACE-Step con tu token
 y cuota ZeroGPU; MiniMax vía fal.ai es una alternativa opcional que usa saldo.
 La credencial solo vive durante la sesión: no se guarda en el navegador,

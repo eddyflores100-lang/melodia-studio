@@ -48,6 +48,7 @@ before(async () => {
 })
 
 beforeEach(async () => {
+  window.history.replaceState(null, '', window.location.pathname)
   localStorage.clear()
   calls = []
   accountResponse = () => json({ connected: true, username: 'studio-test', quota: null })
@@ -84,7 +85,7 @@ test('idea, lyrics and verified session survive library navigation and mode chan
   const secret = await connect()
   await fill(document.querySelector('.prompt-input'), 'Cumbia original del estudio')
   await fill(document.querySelector('.vocal-lyrics textarea'), '[Verse]\nMi letra original')
-  await click(button('Biblioteca'))
+  await click(button('Biblioteca & DSP Matrix'))
   await click(button('Crear'))
   assert.equal(document.querySelector('.prompt-input').value, 'Cumbia original del estudio')
   assert.equal(document.querySelector('.vocal-lyrics textarea').value, '[Verse]\nMi letra original')

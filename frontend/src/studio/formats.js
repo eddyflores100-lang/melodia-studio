@@ -1,17 +1,18 @@
 import { clamp } from './model.js'
 export function encodeWav(buffer,{bits=24,normalize=true}={}) {
   const channels=Array.from({length:Math.min(2,buffer.numberOfChannels)},(_,i)=>buffer.getChannelData(i))
-  const width=bits===24?3:2,frames=buffer.length,rate=buffer.sampleRate
+  const width=bits===32?4:bits===24?3:2,frames=buffer.length,rate=buffer.sampleRate
   let peak=0
   for(const channel of channels)for(const value of channel)peak=Math.max(peak,Math.abs(value))
   const gain=normalize&&peak>0?10**(-1/20)/peak:1
   const bytes=new ArrayBuffer(44+frames*channels.length*width),view=new DataView(bytes)
   const text=(offset,value)=>[...value].forEach((c,i)=>view.setUint8(offset+i,c.charCodeAt(0)))
-  text(0,'RIFF');view.setUint32(4,bytes.byteLength-8,true);text(8,'WAVE');text(12,'fmt ');view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,channels.length,true);view.setUint32(24,rate,true);view.setUint32(28,rate*channels.length*width,true);view.setUint16(32,channels.length*width,true);view.setUint16(34,width*8,true);text(36,'data');view.setUint32(40,bytes.byteLength-44,true)
+  text(0,'RIFF');view.setUint32(4,bytes.byteLength-8,true);text(8,'WAVE');text(12,'fmt ');view.setUint32(16,16,true);view.setUint16(20,bits===32?3:1,true);view.setUint16(22,channels.length,true);view.setUint32(24,rate,true);view.setUint32(28,rate*channels.length*width,true);view.setUint16(32,channels.length*width,true);view.setUint16(34,width*8,true);text(36,'data');view.setUint32(40,bytes.byteLength-44,true)
   let offset=44
   for(let i=0;i<frames;i++)for(const channel of channels){
     const value=clamp(channel[i]*gain,-1,1)
-    if(width===2){view.setInt16(offset,Math.round(value*(value<0?32768:32767)),true);offset+=2}
+    if(width===4){view.setFloat32(offset,channel[i]*gain,true);offset+=4}
+    else if(width===2){view.setInt16(offset,Math.round(value*(value<0?32768:32767)),true);offset+=2}
     else{const sample=Math.round(value*(value<0?8388608:8388607));view.setUint8(offset++,sample&255);view.setUint8(offset++,(sample>>8)&255);view.setUint8(offset++,(sample>>16)&255)}
   }
   return {bytes,peak,gain}

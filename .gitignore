@@ -19,3 +19,5 @@ frontend/.test-build-*/
 # OS / editor
 .DS_Store
 *.log
+
+frontend/public/designs/

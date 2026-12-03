@@ -22,8 +22,28 @@ export function makeGraph(context,project) {
   for(const track of project.tracks){
     const source=keep(context.createGain()),low=keep(context.createBiquadFilter()),mid=keep(context.createBiquadFilter()),high=keep(context.createBiquadFilter()),pan=keep(context.createStereoPanner()),gain=keep(context.createGain()),meter=keep(context.createAnalyser()),rev=keep(context.createGain()),dly=keep(context.createGain())
     low.type='lowshelf';low.frequency.value=200;mid.type='peaking';mid.frequency.value=1200;mid.Q.value=.8;high.type='highshelf';high.frequency.value=4500;meter.fftSize=512
-    source.connect(low);low.connect(mid);mid.connect(high);high.connect(pan);pan.connect(gain);gain.connect(meter);meter.connect(input);gain.connect(rev);rev.connect(reverb);gain.connect(dly);dly.connect(delay)
-    tracks.set(track.id,{input:source,low,mid,high,pan,gain,meter,rev,dly})
+    const presence = keep(context.createBiquadFilter())
+    presence.type = 'peaking'
+    presence.frequency.value = 2800
+    presence.Q.value = 0.85
+    const dynamics = keep(context.createDynamicsCompressor())
+    dynamics.threshold.value = -18
+    dynamics.knee.value = 6
+    dynamics.attack.value = 0.03
+    dynamics.release.value = 0.2
+    const dry = keep(context.createGain())
+    const wet = keep(context.createGain())
+    source.connect(low)
+    low.connect(mid)
+    mid.connect(presence)
+    presence.connect(high)
+    high.connect(dry)
+    dry.connect(pan)
+    high.connect(dynamics)
+    dynamics.connect(wet)
+    wet.connect(pan)
+    pan.connect(gain);gain.connect(meter);meter.connect(input);gain.connect(rev);rev.connect(reverb);gain.connect(dly);dly.connect(delay)
+    tracks.set(track.id,{input:source,low,mid,presence,high,pan,gain,meter,rev,dly,dynamics,dry,wet})
   }
   const graph={input,compressor,master,analyser,stereo,delay,tracks,dispose:()=>nodes.forEach(node=>{try{node.disconnect()}catch{}})}
   updateGraph(graph,context,project)
@@ -38,7 +58,10 @@ export function updateGraph(graph,context,project,smooth=false) {
   for(const track of project.tracks){const channel=graph.tracks.get(track.id);if(!channel)continue
     param(channel.gain.gain,audible(track,project.tracks)?dbToGain(track.gainDb):0,context,smooth)
     param(channel.pan.pan,track.pan,context,smooth)
-    for(const band of ['low','mid','high'])param(channel[band].gain,track.eq[band],context,smooth)
+    channel.dynamics.ratio.value = 4
+    param(channel.wet.gain, track.channelComp ? 1 : 0, context, smooth)
+    param(channel.dry.gain, track.channelComp ? 0 : 1, context, smooth)
+    for(const band of ['low','mid','presence','high'])param(channel[band].gain,track.eq[band] || 0,context,smooth)
     param(channel.rev.gain,track.reverb,context,smooth);param(channel.dly.gain,track.delay,context,smooth)
   }
 }
@@ -81,8 +104,7 @@ export function scheduleWindow(context,graph,project,assets,from,to,when,{cache=
   }}
   return sources
 }
-export async function renderMix(project,assets,{sampleRate=48000,tail=1.5,contextFactory}={}) {
-  const duration=projectDuration(project)
+export async function renderMix(project,assets,{sampleRate=48000,tail=1.5,contextFactory,duration=projectDuration(project)}={}) {
   if(!duration || duration>600)throw new Error('La mezcla debe durar entre un instante y 10 minutos.')
   const create=contextFactory || ((channels,length,rate)=>new (globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext)(channels,length,rate))
   const context=create(2,Math.ceil((duration+tail)*sampleRate),sampleRate)

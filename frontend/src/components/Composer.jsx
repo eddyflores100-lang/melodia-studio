@@ -8,7 +8,7 @@ import MusicConnectionDialog from './MusicConnectionDialog.jsx'
 
 const DURATIONS = [15, 30, 45, 60, 90, 120, 180, 240]
 
-export default function Composer({ visible = true, resumeTrack, clearResume, browserRender, lang, t, engines, genres, onCreated, onLocalProgress, onMusicState }) {
+export default function Composer({page, visible = true, resumeTrack, clearResume, browserRender, lang, t, engines, genres, onCreated, onLocalProgress, onMusicState }) {
   const [form, setForm] = useState({
     lyrics: '', prompt: '', genre: '', mood: '', vocal_style: '',
     language: lang === 'en' ? 'en' : 'es',
@@ -40,6 +40,10 @@ export default function Composer({ visible = true, resumeTrack, clearResume, bro
   const [err, setErr] = useState('')
   const [errHint, setErrHint] = useState(false)
   const [advOpen, setAdvOpen] = useState(false)
+  useEffect(() => {
+    if (page === 'create-pro') setAdvOpen(true)
+    if (page === 'create') setAdvOpen(false)
+  }, [page])
   const [localFallback, setLocalFallback] = useState(false)
   const isLocal = form.engine === 'local'
   const clientRender = isLocal || (browserRender && ['auto', 'cloud'].includes(form.engine))
@@ -197,6 +201,8 @@ export default function Composer({ visible = true, resumeTrack, clearResume, bro
 
         {isVocal && <label className="field vocal-lyrics"><span>{t('songLyrics')}</span><textarea rows={6} maxLength={3500} value={form.lyrics} disabled={busy || !!resumeTrack} onChange={e=>set('lyrics',e.target.value)} placeholder={t('lyricsAuto')} /></label>}
 
+        {isVocal && <div className="section-tags" aria-label="Estructura de la canción">{['Verso','Coro','Drop','Puente','Outro'].map(section=><button key={section} type="button" disabled={busy || !!resumeTrack} onClick={()=>set('lyrics',(form.lyrics+'\n['+section+']\n').trimStart().slice(0,3500))}>+ [{section}]</button>)}</div>}
+        <div className="tone-bank"><span>{lang === 'es' ? 'Estilo musical & atmósfera' : 'Musical style & atmosphere'}</span><div>{['Cumbia','Synthwave','Lo-Fi','Rock','Acústico'].map(tag=><button type="button" key={tag} disabled={busy || !!resumeTrack || form.prompt.includes(tag)} onClick={()=>set('prompt',[form.prompt.trim(),tag].filter(Boolean).join(', ').slice(0,2000))}>+ {tag}</button>)}</div></div>
         <div className="prompt-tools">
           <button
             type="button"

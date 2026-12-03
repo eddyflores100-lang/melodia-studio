@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { clamp, noteName, uid } from './model.js'
+import Harmony from './Harmony.jsx'
 import { download, encodeMidi } from './formats.js'
 
 export default function PianoRoll({project,track,clip,onEdit,onCheckpoint,onPreview,s}) {
@@ -26,6 +27,8 @@ export default function PianoRoll({project,track,clip,onEdit,onCheckpoint,onPrev
       </g>)}
     </svg></div>
     {!clip.notes.length&&<p className="daw-timeline-hint">{s('emptyNotes')}</p>}
+    <div className="velocity-lane"><header>NOTE VELOCITY (0–127) <output>{clip.notes.length} MIDI</output></header><div>{clip.notes.map(n=><button key={n.id} title={noteName(n.pitch)+' · '+Math.round(n.velocity*127)} aria-label={noteName(n.pitch)+' · '+Math.round(n.velocity*127)} className={selectedId===n.id?'selected':''} style={{left:(n.beat/clip.beats*100)+'%',height:Math.max(10,n.velocity*95)+'%'}} onClick={()=>setSelectedId(n.id)}/>)}</div></div>
+    <Harmony clip={clip} onInsert={patch=>onEdit(track.id,clip.id,patch)}/>
     <div className="daw-note-controls">
       <label>{s('pitch')}<input aria-label={s('pitch')} type="number" min={0} max={127} value={note.pitch} onChange={e=>change('pitch',Math.round(clamp(e.target.value,0,127)))}/><small>{noteName(note.pitch)}</small></label>
       <label>{s('beat')}<input type="number" min={0} max={clip.beats-.0625} step={.25} value={note.beat} onChange={e=>change('beat',clamp(e.target.value,0,clip.beats-.0625))}/></label>

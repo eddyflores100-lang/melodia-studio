@@ -4,6 +4,8 @@ import { loadLocalTracks, saveLocalTrack, savePendingTrack, deleteLocalTrack } f
 import { GENRE_LIST } from './localEngine.js'
 import { makeT } from './i18n.js'
 import Icon from './components/Icons.jsx'
+import { workspaces, routeFromHash } from './studio/workspaceRoutes.js'
+import DesignArchive from './studio/DesignArchive.jsx'
 import Composer from './components/Composer.jsx'
 import StatusCard from './components/StatusCard.jsx'
 import Library from './components/Library.jsx'
@@ -14,7 +16,19 @@ export default function App() {
   const [storageError, setStorageError] = useState('')
   const [resumeTrack, setResumeTrack] = useState(null)
   const [musicState, setMusicState] = useState({ vocal: false })
-  const [tab, setTab] = useState('studio')
+  const [tab, setTab] = useState(routeFromHash)
+  const studioVisible = ['studio', 'mixer', 'piano', 'master'].includes(tab)
+  const creationPage = tab === 'create' || tab === 'create-pro'
+  const composerVisible = creationPage || tab === 'studio'
+  const navigate = useCallback(id => {
+    if (window.location.hash !== '#' + id) window.location.hash = id
+    setTab(id)
+  }, [])
+  useEffect(() => {
+    const sync = () => setTab(routeFromHash())
+    window.addEventListener('hashchange', sync)
+    return () => window.removeEventListener('hashchange', sync)
+  }, [])
   const [enginesData, setEnginesData] = useState(null)
   const [genres, setGenres] = useState([])
   const [active, setActive] = useState(null) // track being polled
@@ -122,41 +136,28 @@ export default function App() {
   const openInStudio = useCallback((track, autoplay = false) => {
     if (!track.audio_url) return
     setStudioImport({ id: crypto.randomUUID(), track, autoplay })
-    setTab('studio')
-  }, [])
+    navigate(autoplay ? 'mixer' : 'studio')
+  }, [navigate])
 
   const toggleLang = useCallback(() => setLang((l) => (l === 'es' ? 'en' : 'es')), [])
   const engines = enginesData?.engines || []
   const dot = connected === true ? 'dot-ok' : connected === false ? 'dot-off' : 'dot-wait'
 
   return (
-    <div className="app">
+    <div className={'app precision page-' + (creationPage ? 'create' : tab)}>
       <aside className="sidebar">
-        <div className="sb-brand">
-          <span className="sb-logo">N///</span>
-          <div>
-            <h1>MelodIA</h1>
-            <p>STUDIO V4.0 // CONSOLE</p>
-          </div>
-        </div>
-
-        <nav className="sb-nav">
-          <button className={tab === 'studio' ? 'sb-item active' : 'sb-item'} onClick={() => setTab('studio')}><Icon name="sliders" size={17}/>{t('console')}</button>
-          <button
-            className={tab === 'create' ? 'sb-item active' : 'sb-item'}
-            onClick={() => { setTab('create'); refreshLibrary() }}
-          >
-            <Icon name="sparkle" size={17} />
-            {t('create')}
-          </button>
-          <button
-            className={tab === 'library' ? 'sb-item active' : 'sb-item'}
-            onClick={() => { setTab('library'); refreshLibrary() }}
-          >
-            <Icon name="library" size={17} />
-            {t('library')}
-            {library.length > 0 && <span className="sb-count">{library.length}</span>}
-          </button>
+        <div className="sb-brand"><div>
+          <h1>MELODIA <em>// PRECISION DSP</em></h1>
+          <p><i className={dot}/>{connected ? 'API ONLINE' : connected === false ? 'MOTOR LOCAL' : 'CONECTANDO'}</p>
+        </div></div>
+        <nav className="sb-nav" aria-label={lang === 'es' ? 'Estaciones de trabajo' : 'Workspaces'}>
+          {workspaces.map(page =>
+            <button key={page.id} className={'sb-item' + ((tab === page.id || (creationPage && page.id === 'create')) ? ' active' : '')}
+              aria-current={(tab === page.id || (creationPage && page.id === 'create')) ? 'page' : undefined}
+              onClick={() => { navigate(page.id); if (page.id === 'library') refreshLibrary() }}>
+              <Icon name={page.icon} size={16}/>{page[lang] || page.es}
+            </button>
+          )}
         </nav>
 
         <details className="sb-api">
@@ -176,6 +177,7 @@ export default function App() {
             <button onClick={connect}>{t('apiConnect')}</button>
           </div>
           <span className="hint">{apiUrl}</span>
+          <button onClick={e => { e.currentTarget.closest('details').open = false; navigate('designs') }}>{lang === 'es' ? 'Ver mis diseños originales' : 'View original designs'}</button>
         </details>
 
         <div className="sb-foot">
@@ -189,7 +191,7 @@ export default function App() {
       <div className="main">
         <header className="topbar">
           <div className="tb-brand">
-            <span className="tb-logo">N///</span>
+            <span className="tb-logo">M//A</span>
             MelodIA
           </div>
           <button className="btn iconbtn" onClick={toggleLang} aria-label="language">
@@ -197,13 +199,13 @@ export default function App() {
           </button>
         </header>
 
-        <div className={'content' + (tab === 'studio' ? ' content-console' : '')}>
+        <div className={'content workshop-content' + (studioVisible ? ' content-console' : '')}>
           {storageError && <div className="error-box" role="alert">{storageError}</div>}
-          <div hidden={tab !== 'studio'}><Studio visible={tab === 'studio'} lang={lang} importRequest={studioImport} onExport={onCreated} onCreateAi={() => setTab('create')}/></div>
-          <div hidden={tab !== 'create'}>
+          <div className="station-main" hidden={!studioVisible}><Studio page={tab} onNavigate={navigate} visible={studioVisible} lang={lang} importRequest={studioImport} onExport={onCreated} onCreateAi={() => navigate('create')}/></div>
+          <div className="generator-rack" hidden={!composerVisible}>
               <div className="studio-strip">
                 <span className="dot" />
-                <b>N/// MELODIA STUDIO V4.0</b>
+                <b>NEURAL DSP GENERATOR</b>
                 <span>
                   {connected === false
                     ? `// ${t('apiOffline')}`
@@ -215,17 +217,18 @@ export default function App() {
                 </span>
               </div>
               <div className="lib-head">
-                <h2>{t('create')}</h2>
+                <h2>{tab === 'studio' ? 'Pro Workstation' : t('create')}</h2>
               </div>
-              <Composer visible={tab === 'create'} clearResume={() => setResumeTrack(null)} resumeTrack={resumeTrack} browserRender={enginesData?.mode === 'browser-render'} lang={lang} t={t} engines={engines} genres={genres} onCreated={onCreated} onLocalProgress={onLocalProgress} onMusicState={setMusicState} />
+              <Composer page={tab} visible={composerVisible} clearResume={() => setResumeTrack(null)} resumeTrack={resumeTrack} browserRender={enginesData?.mode === 'browser-render'} lang={lang} t={t} engines={engines} genres={genres} onCreated={onCreated} onLocalProgress={onLocalProgress} onMusicState={setMusicState} />
               {active && <StatusCard track={active} t={t} onRetry={() => setActive(null)} onSend={() => openInStudio(active)} />}
           </div>
+          {tab === 'designs' && <DesignArchive lang={lang} onNavigate={navigate}/>}
           {tab === 'library' && (
-            <Library tracks={library} t={t} lang={lang} onPlay={track => openInStudio(track,true)} onOpenStudio={openInStudio} onDelete={removeTrack} onRefresh={refreshLibrary} onResume={(track) => { setResumeTrack(track); setActive(track); setTab('create') }} />
+            <Library tracks={library} onSession={id => { setStudioImport({ id: crypto.randomUUID(), sessionId:id }); navigate('studio') }} t={t} lang={lang} onPlay={track => openInStudio(track,true)} onOpenStudio={openInStudio} onDelete={removeTrack} onRefresh={refreshLibrary} onResume={(track) => { setResumeTrack(track); setActive(track); navigate('create') }} />
           )}
         </div>
 
-        {tab !== 'studio' && <footer className="footer">{t('footer')}</footer>}
+        {!studioVisible && <footer className="footer">{t('footer')}</footer>}
       </div>
 
     </div>

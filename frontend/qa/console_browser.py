@@ -1,6 +1,6 @@
 """Browser acceptance test. Build frontend/dist, install Python Playwright and its Chromium, then run this file. Optionally pass a deployed URL. Uses temporary browser profiles and generated test PCM; no mic or generation quota."""
 from playwright.sync_api import sync_playwright,expect
-import os, sys, wave,math, struct,tempfile,pathlib
+import os, sys, wave,math, struct,tempfile,pathlib, zipfile
 url=sys.argv[1] if len(sys.argv)>1 else 'http://127.0.0.1:4287'; wd=pathlib.Path(tempfile.mkdtemp(prefix='melodia-qa-'))
 with wave.open(str(wd/'Pista-QA.wav'),'wb') as w:
  w.setparams((1,2,22050,0,'NONE','')); w.writeframes(b''.join(struct.pack('<h',round(9000*math.sin(2*math.pi*220*i/22050))) for i in range(22050*3)))
@@ -50,6 +50,46 @@ with sync_playwright() as p:
   if mobile:
    bar=daw.locator('.daw-transport').bounding_box();nav=page.locator('.sidebar').bounding_box()
    assert bar['y']+bar['height']<=nav['y']+1, (bar,nav)
+  nav=page.locator('.sb-nav')
+  nav.get_by_role('button',name='Crear',exact=True).click()
+  expect(page.locator('.composer-card')).to_be_visible()
+  nav.get_by_role('button',name='Biblioteca & DSP Matrix').click()
+  page.get_by_role('button',name='Sesiones DAW').click()
+  expect(page.locator('.session-records button').first).to_be_visible()
+  page.locator('.session-records button').first.click()
+  expect(daw.locator('.daw-waveform')).to_have_count(1)
+  nav.get_by_role('button',name='Mezcla & Now Playing').click()
+  expect(daw.locator('.analog-meter')).to_have_count(2)
+  nav.get_by_role('button',name='Piano roll / MIDI').click()
+  daw.get_by_role('button',name='Insertar progresión en timeline').click()
+  assert daw.locator('.velocity-lane button').count()>4
+  nav.get_by_role('button',name='Exportación master').click()
+  master=daw.locator('.daw-export-dialog')
+  master.locator('select').select_option('stems')
+  master.get_by_role('button',name='32-bit Float').click()
+  with page.expect_download() as event:
+   master.get_by_role('button',name='Exportar stems ZIP').click()
+  bundle=wd/('mobile-stems.zip' if mobile else 'desktop-stems.zip')
+  event.value.save_as(bundle)
+  with zipfile.ZipFile(bundle) as z:
+   assert len(z.namelist())==2
+   wavs=[z.read(name) for name in z.namelist()]
+   assert len(wavs[0])==len(wavs[1])
+   for data in wavs:
+    assert data[:4]==b'RIFF' and struct.unpack_from('<H',data,20)==(3,)
+    assert struct.unpack_from('<H',data,34)==(32,)
+    assert max(abs(value[0]) for value in struct.iter_unpack('<f',data[44:48000]))>.001
+  page.goto(url.split('#')[0]+'#designs',wait_until='domcontentloaded')
+  picker=page.get_by_label('Pantalla original')
+  expect(picker.locator('option')).to_have_count(10)
+  for idx in range(10):
+   picker.select_option(str(idx))
+   frame=page.frame_locator('iframe')
+   landmarks=['Estilo Musical','Editor de Letra','CH. A/B REEL','Biblioteca & Proyectos','AUDIO BOUNCE ENGINE','NEURAL DSP GENERATOR','BANCO DSP','MÓDULO 01','MASTER BUS PROCESSOR','NOTE VELOCITY']
+   expect(frame.locator('body')).to_contain_text(landmarks[idx],ignore_case=True)
+   assert frame.locator('button').count()>0
+  page.get_by_role('button',name='Ir a la estación').click()
+  expect(daw.locator('.daw-piano')).to_be_visible()
   print('errors',errors,'PASS',wd,flush=True);assert not errors
   ctx.close()
  b.close()

@@ -1,10 +1,11 @@
 # MelodIA Studio — single image for both the API and the Celery worker.
 # Frontend is compiled in a Node stage and served by FastAPI at "/".
 
-FROM node:20-alpine AS frontend
+FROM node:22-alpine AS frontend
 WORKDIR /fe
 COPY frontend/package.json frontend/package-lock.json* ./
 RUN npm ci --no-fund --no-audit
+COPY docs/design_stitch /docs/design_stitch
 COPY frontend/ .
 RUN npm run build
 

@@ -4,9 +4,11 @@ import { absUrl } from '../api.js'
 import { newProject, newTrack, addAudio, editTrack, editClip, splitClip, clipDuration, projectDuration, hasAudio, clamp, uid, formatTime, MAX_TRACKS, MAX_SAMPLES } from './model.js'
 import { StudioAudioEngine, renderMix } from './audioEngine.js'
 import { saveAssets, saveProject, loadProject, listProjects, serializeProject, deserializeProject } from './storage.js'
+import { exportStems } from './stemExport.js'
 import { encodeWav, download } from './formats.js'
 import { studioT } from './strings.js'
 import Timeline from './Timeline.jsx'
+import NowPlaying from './NowPlaying.jsx'
 import Mixer from './Mixer.jsx'
 import PianoRoll from './PianoRoll.jsx'
 import Inspector from './Inspector.jsx'
@@ -22,9 +24,9 @@ function Spectrum({values}) {
   return <canvas ref={canvas} width={320} height={64} className="daw-spectrum" aria-label="Master FFT"/>
 }
 
-export default function Studio({visible,lang,importRequest,onExport,onCreateAi}) {
+export default function Studio({page,onNavigate,visible,lang,importRequest,onExport,onCreateAi}) {
   const s=studioT(lang),[project,setProject]=useState(newProject),[assets,setAssets]=useState({}),[ready,setReady]=useState(false)
-  const [selected,setSelected]=useState(()=>({trackId:project.tracks[0]?.id,clipId:null})),[view,setView]=useState('arrange'),[zoom,setZoom]=useState(26)
+  const [selected,setSelected]=useState(()=>({trackId:project.tracks[0]?.id,clipId:null})),[zoom,setZoom]=useState(26)
   const [position,setPosition]=useState(0),[playing,setPlaying]=useState(false),[meters,setMeters]=useState(emptyMeters),[metronome,setMetronome]=useState(false)
   const [busy,setBusy]=useState(false),[recording,setRecording]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[saved,setSaved]=useState(false),[sessions,setSessions]=useState([])
   const [exportOpen,setExportOpen]=useState(false),[rendering,setRendering]=useState(false),[renderError,setRenderError]=useState(''),[dragging,setDragging]=useState(false),[historyTick,setHistoryTick]=useState(0)
@@ -34,6 +36,20 @@ export default function Studio({visible,lang,importRequest,onExport,onCreateAi})
   if(!engine.current)engine.current=new StudioAudioEngine()
   projectRef.current=project;assetsRef.current=assets;selectedRef.current=selected
   const track=project.tracks.find(t=>t.id===selected.trackId),clip=track?.clips.find(c=>c.id===selected.clipId)
+  const view = page === 'piano' ? 'piano' : page === 'mixer' ? 'mixer' : 'arrange'
+  const setView = next => onNavigate(next === 'arrange' ? 'studio' : next)
+  useEffect(() => {
+    if (page !== 'piano') return
+    const piano = project.tracks.find(item => item.id === selected.trackId && item.type === 'midi')
+      || project.tracks.find(item => item.type === 'midi')
+    if (piano && (selected.trackId !== piano.id || !selected.clipId))
+      select(piano.id, piano.clips[0]?.id)
+  }, [page, ready, project.id])
+  useEffect(() => { setExportOpen(page === 'master') }, [page])
+  function closeExport() {
+    setExportOpen(false)
+    if (page === 'master') onNavigate('studio')
+  }
   function checkpoint(){const h=history.current;h.past.push(projectRef.current);if(h.past.length>60)h.past.shift();h.future=[];setHistoryTick(v=>v+1)}
   function commit(value,remember=true){if(remember)checkpoint();const next=typeof value==='function'?value(projectRef.current):value;projectRef.current=next;setProject(next);setSaved(false)}
   function select(trackId,clipId){setSelected({trackId,clipId:clipId || null})}
@@ -61,6 +77,7 @@ export default function Studio({visible,lang,importRequest,onExport,onCreateAi})
     setBusy(true);setError('');try{for(const file of files){if(file.size>50*1024*1024)throw new Error('Cada archivo de audio admite hasta 50 MB.');const asset=await engine.current.decode(await file.arrayBuffer(),file.name);const target=files.length===1&&projectRef.current.tracks.find(t=>t.id===selectedRef.current.trackId&&t.type==='audio'&&!t.clips.length);await insertAsset(asset,{targetId:target?.id,start:positionRef.current})}}catch(cause){fail(cause)}finally{setBusy(false)}
   }
   useEffect(()=>{if(!ready||!importRequest||importedRequest.current===importRequest.id)return;importedRequest.current=importRequest.id;setBusy(true);setError('');(async()=>{
+    if (importRequest.sessionId) { await openSession(importRequest.sessionId); return }
     const source=importRequest.track,existing=Object.values(assetsRef.current).find(a=>a.libraryId===source.id),existingTrack=existing&&projectRef.current.tracks.find(t=>t.clips.some(c=>c.assetId===existing.id))
     if(existingTrack){const c=existingTrack.clips.find(c=>c.assetId===existing.id);select(existingTrack.id,c.id);seek(c.start);if(importRequest.autoplay)await engine.current.play(c.start);return}
     const response=await fetch(absUrl(source.audio_url),{credentials:source._local?'omit':'include'});if(!response.ok)throw new Error('No se pudo abrir el audio de la biblioteca.');const asset=await engine.current.decode(await response.arrayBuffer(),source.title || 'Audio',source.id);await insertAsset(asset,{autoplay:importRequest.autoplay})
@@ -84,13 +101,22 @@ export default function Studio({visible,lang,importRequest,onExport,onCreateAi})
       r.start(1000);setRecording(true);recordLimit.current=setTimeout(()=>{if(r.state==='recording')r.stop()},Math.min(600-recordStart.current,600)*1000)
     }catch(cause){stream.current?.getTracks().forEach(t=>t.stop());fail(new Error(cause.name==='NotAllowedError'?'No se concedió permiso al micrófono. Puedes seguir importando audio.':cause.message))}finally{setBusy(false)}
   }
-  async function render(settings){setRendering(true);setRenderError('');engine.current.pause();try{
+  const [renderProgress, setRenderProgress] = useState('')
+  async function render(settings){setRenderProgress('');setRendering(true);setRenderError('');engine.current.pause();try{
     if(!hasAudio(projectRef.current))throw new Error(s('noAudio'))
+    if (settings.scope === 'stems') {
+      const bundle = await exportStems(projectRef.current, assetsRef.current, settings,
+        (index,total,name) => setRenderProgress(index+' / '+total+' · '+name))
+      download(bundle, safeName(projectRef.current.name)+'-stems.zip', 'application/zip')
+      closeExport()
+      setNotice(lang === 'es' ? 'Stems exportados en ZIP' : 'Stems exported as ZIP')
+      return
+    }
     const source=settings.scope==='track'?{...projectRef.current,tracks:projectRef.current.tracks.map(t=>({...t,muted:t.id!==selected.trackId,solo:false}))}:projectRef.current
     const buffer=await renderMix(source,assetsRef.current,settings),encoded=encodeWav(buffer,settings),blob=new Blob([encoded.bytes],{type:'audio/wav'}),title=settings.scope==='track'?`${source.name} · ${track.name}`:source.name
     download(blob,`${safeName(title)}.wav`,'audio/wav')
     onExport?.({id:`local-mix-${uid()}`,title,engine:'melodia-console',planner:'user',duration_s:buffer.duration,bpm:source.bpm,created_at:new Date().toISOString(),status:'completed',stage:'completed',progress:100,_local:true,_mix:true,audio_url:URL.createObjectURL(blob),want_loudness:false})
-    setExportOpen(false);setNotice(s('renderComplete'))
+    closeExport();setNotice(s('renderComplete'))
   }catch(cause){setRenderError(cause.message)}finally{setRendering(false)}}
   function switchView(next){if(next==='piano'&&track?.type!=='midi'){const t=project.tracks.find(t=>t.type==='midi');if(t)select(t.id,t.clips[0]?.id)}setView(next)}
 
@@ -98,16 +124,16 @@ export default function Studio({visible,lang,importRequest,onExport,onCreateAi})
     <input ref={audioInput} type="file" accept="audio/*,.wav,.mp3,.flac,.ogg,.m4a,.aac,.aiff,.webm" multiple hidden onChange={e=>{importFiles([...e.target.files]);e.target.value=''}}/>
     <input ref={projectInput} type="file" accept=".melodia,application/json" hidden onChange={e=>{if(e.target.files[0])openFile(e.target.files[0]);e.target.value=''}}/>
     <fieldset className="daw-controls" disabled={!ready||busy||rendering||recording}>
-      <header className="daw-session-head"><div><span className="daw-eyebrow">MELODIA / PRODUCTION CONSOLE</span><input className="daw-session-name" aria-label={s('projectName')} value={project.name} maxLength={100} onChange={e=>commit(p=>({...p,name:e.target.value}))}/><small className={saved?'saved':''}>{!ready?s('loading'):busy?s('working'):saved?s('saved'):s('pending')} · {project.tracks.length} {s('tracks').toLowerCase()} · {formatTime(projectDuration(project))}</small></div><div className="daw-project-actions"><button type="button" onClick={()=>audioInput.current.click()}><Icon name="upload" size={15}/>{s('import')}</button><button type="button" onClick={onCreateAi}><Icon name="sparkle" size={15}/>{s('createAi')}</button><button type="button" className="daw-primary" onClick={()=>setExportOpen(true)}><Icon name="download" size={15}/>{s('export')}</button></div></header>
+      <header className="daw-session-head"><div><span className="daw-eyebrow">PRO STUDIO DAW // SESSION</span><input className="daw-session-name" aria-label={s('projectName')} value={project.name} maxLength={100} onChange={e=>commit(p=>({...p,name:e.target.value}))}/><small className={saved?'saved':''}>{!ready?s('loading'):busy?s('working'):saved?s('saved'):s('pending')} · {project.tracks.length} {s('tracks').toLowerCase()} · {formatTime(projectDuration(project))}</small></div><div className="daw-project-actions"><button type="button" onClick={()=>audioInput.current.click()}><Icon name="upload" size={15}/>{s('import')}</button><button type="button" onClick={onCreateAi}><Icon name="sparkle" size={15}/>{s('createAi')}</button><button type="button" className="daw-primary" onClick={()=>onNavigate('master')}><Icon name="download" size={15}/>{s('export')}</button></div></header>
       <div className="daw-file-menu"><span>{s('file')}</span><button type="button" onClick={()=>openSession(null)}>{s('new')}</button><button type="button" onClick={()=>projectInput.current.click()}>{s('open')}</button><button type="button" onClick={persist}>{s('save')}</button><button type="button" onClick={()=>{try{download(serializeProject(projectRef.current,assetsRef.current),`${safeName(projectRef.current.name)}.melodia`,'application/json')}catch(cause){fail(cause)}}}>{s('downloadProject')}</button><select aria-label={s('sessions')} value={project.id} onChange={e=>openSession(e.target.value)}>{!sessions.some(p=>p.id===project.id)&&<option value={project.id}>{project.name}</option>}{sessions.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
       <div className="daw-view-toolbar"><div role="tablist" aria-label={s('console')}>{['arrange','mixer','piano'].map(item=><button key={item} type="button" role="tab" aria-selected={view===item} className={view===item?'active':''} onClick={()=>switchView(item)}><Icon name={item==='arrange'?'timeline':item==='mixer'?'sliders':'piano'} size={16}/>{s(item)}</button>)}</div><div className="daw-tools"><button type="button" onClick={()=>undo()} disabled={!history.current.past.length} title={s('undo')} aria-label={s('undo')}>↶</button><button type="button" onClick={()=>undo(true)} disabled={!history.current.future.length} title={s('redo')} aria-label={s('redo')}>↷</button><label><input type="checkbox" checked={project.snap} onChange={e=>commit(p=>({...p,snap:e.target.checked}))}/>{s('snap')}</label><label>{s('zoom')}<input type="range" min={10} max={60} value={zoom} onChange={e=>setZoom(Number(e.target.value))}/></label></div></div>
       {error&&<div className="daw-error" role="alert">{error}<button type="button" onClick={()=>setError('')} aria-label={s('close')}>×</button></div>}
       <div className="daw-main-grid"><div className="daw-editor-main">
-        <div className="daw-edit-actions"><button type="button" onClick={()=>addTrack('audio')}>+ {s('newTrack')}</button><button type="button" onClick={()=>addTrack('midi')}>+ {s('newMidi')}</button><span/><button type="button" disabled={!clip||position<=clip.start||position>=clip.start+clipDuration(clip,project.bpm)} onClick={()=>commit(p=>splitClip(p,track.id,clip.id,position))}><Icon name="cut" size={14}/>{s('split')}</button><button type="button" disabled={!clip} onClick={duplicate}>{s('duplicate')}</button><button type="button" disabled={!clip} onClick={removeClip} aria-label={s('deleteClip')}><Icon name="trash" size={14}/></button></div>
+        <div className="daw-panel-title"><span>{view === 'piano' ? 'PIANO ROLL / MIDI' : view === 'mixer' ? 'NOW PLAYING // MASTER BUS' : 'MULTI-ARRANGE // STEM TRACK LANE'}</span></div><div className="daw-edit-actions"><button type="button" onClick={()=>addTrack('audio')}>+ {s('newTrack')}</button><button type="button" onClick={()=>addTrack('midi')}>+ {s('newMidi')}</button><span/><button type="button" disabled={!clip||position<=clip.start||position>=clip.start+clipDuration(clip,project.bpm)} onClick={()=>commit(p=>splitClip(p,track.id,clip.id,position))}><Icon name="cut" size={14}/>{s('split')}</button><button type="button" disabled={!clip} onClick={duplicate}>{s('duplicate')}</button><button type="button" disabled={!clip} onClick={removeClip} aria-label={s('deleteClip')}><Icon name="trash" size={14}/></button></div>
         {view==='arrange'&&<Timeline project={project} assets={assets} selected={selected} position={position} zoom={zoom} onSelect={select} onSeek={seek} onEdit={change} onCheckpoint={checkpoint} s={s}/>}
-        {view==='mixer'&&<div className="daw-monitor"><div><span>MASTER ANALYSIS</span><h3>{project.name}</h3><p>{engine.current.context?`${engine.current.context.sampleRate/1000} kHz · Web Audio`:s('ready')}</p></div><Spectrum values={meters.spectrum}/></div>}
+        {view==='mixer' && <NowPlaying project={project} assets={assets} meters={meters} position={position} onSeek={seek}><Spectrum values={meters.spectrum}/></NowPlaying>}
         {view==='piano'&&<PianoRoll project={project} track={track} clip={clip} onEdit={change} onCheckpoint={checkpoint} onPreview={(id,pitch)=>engine.current.preview(id,pitch).catch(fail)} s={s}/>}
-        <Mixer project={project} selected={selected} meters={meters} onSelect={select} onEdit={change} onMaster={patch=>commit(p=>({...p,master:{...p.master,...patch}}))} large={view==='mixer'} s={s}/>
+        {view !== 'piano' && <Mixer project={project} selected={selected} meters={meters} onSelect={select} onEdit={change} onMaster={patch=>commit(p=>({...p,master:{...p.master,...patch}}))} large={view==='mixer'} s={s}/>}
         {!hasAudio(project)&&<div className="daw-empty-session"><Icon name="wave" size={22}/><span>{s('blank')}</span><button type="button" onClick={()=>audioInput.current.click()}>{s('import')}</button></div>}
       </div><Inspector project={project} assets={assets} track={track} clip={clip} onEdit={change} onDeleteTrack={id=>{commit(p=>({...p,tracks:p.tracks.filter(t=>t.id!==id)}));select(null,null)}} s={s}/></div>
     </fieldset>
@@ -118,6 +144,6 @@ export default function Studio({visible,lang,importRequest,onExport,onCreateAi})
     </div>
     <div className="daw-session-status" role="status"><span>{busy?s('working'):notice || (saved?s('saved'):s('pending'))}</span><span>{project.tracks.reduce((n,t)=>n+t.clips.length,0)} CLIPS · {project.bpm} BPM · {formatTime(projectDuration(project))}</span></div>
     {dragging&&<div className="daw-drop-overlay">{s('drop')}</div>}
-    <ExportDialog open={exportOpen} project={project} track={track} busy={rendering} onClose={()=>setExportOpen(false)} onRender={render} error={renderError} s={s}/>
+    <ExportDialog progress={renderProgress} open={exportOpen} project={project} track={track} busy={rendering} onClose={closeExport} onRender={render} error={renderError} s={s}/>
   </section>
 }
