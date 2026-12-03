@@ -101,3 +101,24 @@ templates, and the audio falls back from remote GPU engines (ACE-Step 1.5
 official API, YuE/MusicGen worker contract) to a NumPy procedural composer.
 Progress lives in SQLite so the UI polls truth, not broker state. Heavy
 post-production libs are optional and auto-detected.
+
+### Plugins de cómputo en la consola publicada
+
+Crear usa por defecto GPU remota en la edición pública. El panel **Plugins / GPU**
+muestra las APIs, las cuentas de esta sesión y los trabajos. Antes de enviar una
+tarea, el cliente consulta las firmas de las APIs Gradio oficiales de ACE-Step
+y MusicGen. Los dos adaptadores ACE-Step admiten audio instrumental o voz.
+La versión anterior necesita letra para voz. MusicGen produce bocetos breves.
+Al conectar una cuenta se consulta su inventario de hasta 100 Spaces públicos
+Gradio y se comprueban los contratos de los candidatos musicales antes de usar
+los endpoints oficiales. El usuario elige una cuenta o acceso público para cada envío.
+Los tokens quedan en memoria. El modo automático no llama a fal.ai.
+
+Cada trabajo registra en IndexedDB el intento de envío y después el identificador
+devuelto por el proveedor. La interfaz vuelve a quedar disponible al aceptarse.
+La GPU trabaja en el proveedor. Al reabrir el estudio se recuperan los trabajos
+públicos y, tras reconectar la cuenta correspondiente, sus trabajos autenticados.
+La descarga y el guardado del audio requieren el navegador abierto y un resultado
+aún disponible en el proveedor. Ante una respuesta de envío ambigua se conserva
+el intento sin repetirlo. Las cuotas y la retención de los resultados las controla
+cada proveedor. Un fallo de GPU se muestra en la cola sin generar audio de reemplazo.

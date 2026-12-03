@@ -4,6 +4,7 @@ export const workspaces = [
   { id: 'piano', es: 'Piano roll / MIDI', en: 'Piano roll / MIDI', icon: 'piano' },
   { id: 'library', es: 'Biblioteca & DSP Matrix', en: 'Library & DSP Matrix', icon: 'library' },
   { id: 'mixer', es: 'Mezcla & Now Playing', en: 'Mix & Now Playing', icon: 'sliders' },
+  { id: 'plugins', es: 'Plugins / GPU', en: 'Plugins / GPU', icon: 'sliders' },
   { id: 'master', es: 'Exportación master', en: 'Master export', icon: 'download' }
 ]
 export function routeFromHash() {

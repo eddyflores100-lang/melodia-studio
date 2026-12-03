@@ -104,3 +104,11 @@
 
 .design-stage{height:76dvh;overflow:hidden;text-align:center;background:var(--well)}
 .design-stage iframe{transform-origin:top left;display:block;margin:0 auto;border:0}
+
+.plugin-panel {max-width:800px;margin:auto;padding:clamp(12px,3vw,36px);background:var(--rack);color:var(--text)}
+.plugin-panel h3 {margin:24px 0 9px}
+.plugin-panel p,.plugin-panel li {line-height:1.55}
+.plugin-panel li,.plugin-panel article {padding:8px 0;border-bottom:1px solid var(--line)}
+.plugin-panel .field {margin:12px 0}
+.plugin-panel .btn {margin:4px 6px 4px 0}
+@media(max-width:760px){.precision .sb-nav button {min-width:0}.plugin-panel{padding:12px}}

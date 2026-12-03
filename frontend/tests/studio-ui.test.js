@@ -76,6 +76,8 @@ beforeEach(async () => {
   root = createRoot(document.getElementById('root'))
   await act(async () => { root.render(React.createElement(App)); await tick() })
   await click([...document.querySelectorAll('.sb-nav button')].find(el => el.textContent.trim() === 'Crear'))
+  const mode=document.querySelector('.composer-fields select')
+  await act(async()=>{mode.value='manual';mode.dispatchEvent(new window.Event('change',{bubbles:true}));await tick()})
 })
 
 afterEach(async () => { await act(async () => { root.unmount(); await tick() }) })
@@ -155,4 +157,28 @@ for (const code of ['provider_quota_or_error', 'provider_auth']) test(`library n
     await click(button('Crear'))
     assert.equal(document.querySelector('.music-dialog').open, true)
   }
+})
+
+test('automatic GPU submission releases the composer and reattaches after reopening without another POST',async()=>{
+ async function choose(select,value){await act(async()=>{select.value=value;select.dispatchEvent(new window.Event('change',{bubbles:true}));await tick()})}
+ await choose(document.querySelector('.composer-fields select'),'plugins')
+ await choose(document.querySelector('.vocal-setup select'),'gpu-preview')
+ const fallback=globalThis.fetch
+ let posts=0,reads=0
+ globalThis.fetch=async(url,opts={})=>{
+   if(!String(url).includes('facebook-musicgen.hf.space'))return fallback(url,opts)
+   if(url.endsWith('/info'))return json({named_endpoints:{'/predict_batched':{parameters:[{parameter_name:'texts'},{parameter_name:'melodies'}],returns:[{component:'Audio'}]}}})
+   if(opts.method==='POST'){posts++;return json({event_id:'test0000000000000001'})}
+   reads++;return new Response(new ReadableStream({start(){}}))
+ }
+ await fill(document.querySelector('.prompt-input'),'Quena y charango')
+ await click(document.querySelector('.compose-row button'))
+ for(let i=0;i<10 && !reads;i++)await act(tick)
+ assert.equal(posts,1);assert.equal(reads,1);assert.equal(document.querySelector('.compose-row button').disabled,false)
+ await click(button('Plugins / GPU'));assert.match(document.querySelector('.plugin-panel').textContent,/Quena y charango/)
+ await act(async()=>{root.unmount();await tick()})
+ root=createRoot(document.getElementById('root'))
+ await act(async()=>{root.render(React.createElement(App));await tick()})
+ for(let i=0;i<15 && reads<2;i++)await act(tick)
+ assert.equal(posts,1);assert.equal(reads,2)
 })

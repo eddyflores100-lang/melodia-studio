@@ -8,7 +8,7 @@ import MusicConnectionDialog from './MusicConnectionDialog.jsx'
 
 const DURATIONS = [15, 30, 45, 60, 90, 120, 180, 240]
 
-export default function Composer({page, visible = true, resumeTrack, clearResume, browserRender, lang, t, engines, genres, onCreated, onLocalProgress, onMusicState }) {
+export default function Composer({plugins, publicGpu, openPlugins, page, visible = true, resumeTrack, clearResume, browserRender, lang, t, engines, genres, onCreated, onLocalProgress, onMusicState }) {
   const [form, setForm] = useState({
     lyrics: '', prompt: '', genre: '', mood: '', vocal_style: '',
     language: lang === 'en' ? 'en' : 'es',
@@ -27,11 +27,14 @@ export default function Composer({page, visible = true, resumeTrack, clearResume
   const waitController = useRef(null)
   const mounted = useRef(true)
   const [submissionUncertain, setSubmissionUncertain] = useState(false)
+  const gpuMode = publicGpu && ['auto','gpu-voice','gpu-preview'].includes(form.engine)
+  const gpuVoice = gpuMode && form.engine==='gpu-voice'
+  const [submitted,setSubmitted] = useState('')
   const isVocal = ['ace-step-hf','minimax-fal'].includes(form.engine)
   useEffect(() => { mounted.current=true; return () => { mounted.current=false; waitController.current?.abort() } }, [])
   useEffect(() => {
-    onMusicState?.({ vocal: isVocal, connected: !!musicAccount, configured: form.engine === 'minimax-fal' && !!providerKey.trim() })
-  }, [isVocal, musicAccount, form.engine, providerKey, onMusicState])
+    onMusicState?.({ gpu:gpuMode, vocal: isVocal, connected: !!musicAccount, configured: form.engine === 'minimax-fal' && !!providerKey.trim() })
+  }, [gpuMode, isVocal, musicAccount, form.engine, providerKey, onMusicState])
   useEffect(() => {
     if (resumeTrack) setForm(f => ({...f, prompt:resumeTrack.prompt, lyrics:resumeTrack.lyrics || '', engine:resumeTrack.engine, instrumental:false, duration_s:resumeTrack.duration_s || 45}))
   }, [resumeTrack?.id])
@@ -49,7 +52,7 @@ export default function Composer({page, visible = true, resumeTrack, clearResume
   const clientRender = isLocal || (browserRender && ['auto', 'cloud'].includes(form.engine))
   const maxDuration = clientRender || isVocal ? 120 : 240
   useEffect(() => {
-    if (browserRender) setForm((f) => ({ ...f, instrumental: !['ace-step-hf','minimax-fal'].includes(f.engine), duration_s: Math.min(120, f.duration_s), want_stems: false, want_mastering: false, want_midi: false }))
+    if (browserRender) setForm((f) => ({ ...f, instrumental: !['ace-step-hf','minimax-fal','gpu-voice'].includes(f.engine), duration_s: Math.min(120, f.duration_s), want_stems: false, want_mastering: false, want_midi: false }))
   }, [browserRender])
 
   useEffect(() => { if (isVocal) setForm(f=>({...f,instrumental:false,want_loudness:false,want_mastering:false,want_stems:false,want_midi:false})) }, [isVocal])
@@ -91,6 +94,7 @@ export default function Composer({page, visible = true, resumeTrack, clearResume
   async function submit(e) {
     e.preventDefault()
     setErr('')
+    setSubmitted('')
     setErrHint(false)
     setLocalFallback(false)
     if (form.prompt.trim().length < 3) { setErr(t('prompt')); return }
@@ -101,6 +105,11 @@ export default function Composer({page, visible = true, resumeTrack, clearResume
     setBusy(true)
     let pending = resumeTrack
     try {
+      if (gpuMode && !pending) {
+        const track=await plugins.submit({...form,mode:gpuVoice?'voice':form.engine==='gpu-preview'?'preview':'instrumental'})
+        setSubmitted(track.title)
+        return
+      }
       if (isVocal) {
         if (form.engine === 'ace-step-hf' && !musicAccount) await verifyAccount(providerKey.trim(), apiBase)
         if (!pending) {
@@ -146,7 +155,7 @@ export default function Composer({page, visible = true, resumeTrack, clearResume
       onLocalProgress?.({ id: 'compose-error', status: 'failed', stage: 'failed', progress: 0, error: String(ex.message || ex), _preview: true })
       // Backend inalcanzable (red / 404 / 405 / 501): fallback honesto al motor
       // local del navegador — música de verdad, no simulada.
-      if (form.engine === 'auto' && (ex.network || [404, 405, 501, 502, 503, 429].includes(ex.status))) {
+      if (!gpuMode && form.engine === 'auto' && (ex.network || [404, 405, 501, 502, 503, 429].includes(ex.status))) {
         setErr(`${t('connFail')} ${getApiBase()}`)
         setErrHint(true)
         setLocalFallback(true)
@@ -160,12 +169,17 @@ export default function Composer({page, visible = true, resumeTrack, clearResume
 
   return (
     <section className="composer-card">
-      {!isLocal && !isVocal && browserRender && <p className="hint" role="status">{t('cloudHint')}</p>}
+      {!gpuMode && !isLocal && !isVocal && browserRender && <p className="hint" role="status">{t('cloudHint')}</p>}
       {isLocal && <p className="hint" role="status">{t('localHint')}</p>}
       <form onSubmit={submit}>
         <fieldset className="composer-fields" disabled={busy || checkingAccount}>
-        {browserRender && <div className="prompt-tools">
-          <button type="button" disabled={busy} className={'tool-chip'+(!isVocal?' on':'')} onClick={() => { clearResume?.(); setForm(f=>({...f,engine:'auto',instrumental:true})) }}>{t('instrumentalShort')}</button>
+        {publicGpu && <label className="field"><span>Procesamiento</span><select value={gpuMode?'plugins':'manual'} onChange={e=>{clearResume?.();setForm(f=>({...f,engine:e.target.value==='plugins'?'auto':'ace-step-hf',instrumental:e.target.value==='plugins'}))}}>
+          <option value="plugins">GPU automática · plugins en segundo plano</option><option value="manual">Motor manual / cuenta con planificador</option></select></label>}
+        {gpuMode && <div className="vocal-setup"><label className="field"><span>Tipo de trabajo</span><select value={form.engine} onChange={e=>setForm(f=>({...f,engine:e.target.value,instrumental:e.target.value!=='gpu-voice'}))}>
+          <option value="auto">Instrumental</option><option value="gpu-voice">Canción con voz</option><option value="gpu-preview">Boceto breve · MusicGen</option></select></label>
+          <p>GPU · {plugins.selected || 'Acceso público gratuito'}</p><button className="btn" type="button" onClick={openPlugins}>Plugins, cuentas y trabajos</button></div>}
+        {browserRender && !gpuMode && <div className="prompt-tools">
+          <button type="button" disabled={busy} className={'tool-chip'+(!isVocal?' on':'')} onClick={() => { clearResume?.(); setForm(f=>({...f,engine:'cloud',instrumental:true})) }}>{t('instrumentalShort')}</button>
           <button type="button" disabled={busy} className={'tool-chip'+(isVocal?' on':'')} onClick={() => { setForm(f=>({...f,engine:'ace-step-hf',instrumental:false,want_stems:false,want_midi:false,want_mastering:false})) }}>{t('vocalSong')}</button>
         </div>}
         {isVocal && <div className="vocal-setup">
@@ -199,14 +213,14 @@ export default function Composer({page, visible = true, resumeTrack, clearResume
           />
         </div>
 
-        {isVocal && <label className="field vocal-lyrics"><span>{t('songLyrics')}</span><textarea rows={6} maxLength={3500} value={form.lyrics} disabled={busy || !!resumeTrack} onChange={e=>set('lyrics',e.target.value)} placeholder={t('lyricsAuto')} /></label>}
+        {(isVocal || gpuVoice) && <label className="field vocal-lyrics"><span>{t('songLyrics')}</span><textarea rows={6} maxLength={3500} value={form.lyrics} disabled={busy || !!resumeTrack} onChange={e=>set('lyrics',e.target.value)} placeholder={t('lyricsAuto')} /></label>}
 
-        {isVocal && <div className="section-tags" aria-label="Estructura de la canción">{['Verso','Coro','Drop','Puente','Outro'].map(section=><button key={section} type="button" disabled={busy || !!resumeTrack} onClick={()=>set('lyrics',(form.lyrics+'\n['+section+']\n').trimStart().slice(0,3500))}>+ [{section}]</button>)}</div>}
+        {(isVocal || gpuVoice) && <div className="section-tags" aria-label="Estructura de la canción">{['Verso','Coro','Drop','Puente','Outro'].map(section=><button key={section} type="button" disabled={busy || !!resumeTrack} onClick={()=>set('lyrics',(form.lyrics+'\n['+section+']\n').trimStart().slice(0,3500))}>+ [{section}]</button>)}</div>}
         <div className="tone-bank"><span>{lang === 'es' ? 'Estilo musical & atmósfera' : 'Musical style & atmosphere'}</span><div>{['Cumbia','Synthwave','Lo-Fi','Rock','Acústico'].map(tag=><button type="button" key={tag} disabled={busy || !!resumeTrack || form.prompt.includes(tag)} onClick={()=>set('prompt',[form.prompt.trim(),tag].filter(Boolean).join(', ').slice(0,2000))}>+ {tag}</button>)}</div></div>
         <div className="prompt-tools">
           <button
             type="button"
-            disabled={clientRender || isVocal} className={'tool-chip' + (form.instrumental ? ' on' : '')}
+            disabled={clientRender || isVocal || gpuMode} className={'tool-chip' + (form.instrumental ? ' on' : '')}
             onClick={() => set('instrumental', !form.instrumental)}
           >
             <Icon name="music" size={15} />
@@ -214,7 +228,7 @@ export default function Composer({page, visible = true, resumeTrack, clearResume
           </button>
           <button
             type="button"
-            disabled={isVocal} className={'tool-chip' + (form.want_loudness ? ' on' : '')}
+            disabled={isVocal || gpuMode} className={'tool-chip' + (!gpuMode && form.want_loudness ? ' on' : '')}
             onClick={() => set('want_loudness', !form.want_loudness)}
             title={t('loudnessHint')}
           >
@@ -257,7 +271,7 @@ export default function Composer({page, visible = true, resumeTrack, clearResume
               </label>
               <label className="field">
                 <span>{t('vocalStyle')}</span>
-                <select value={form.vocal_style} onChange={(e) => set('vocal_style', e.target.value)} disabled={form.instrumental || clientRender}>
+                <select value={form.vocal_style} onChange={(e) => set('vocal_style', e.target.value)} disabled={form.instrumental || clientRender && !gpuVoice}>
                   <option value="">{t('moodAuto')}</option>
                   {VOCALS.filter(Boolean).map((v) => <option key={v} value={v}>{v}</option>)}
                 </select>
@@ -271,7 +285,7 @@ export default function Composer({page, visible = true, resumeTrack, clearResume
               </label>
             </div>
 
-            {form.engine !== 'minimax-fal' && <div className="slider-row">
+            {!['minimax-fal','gpu-preview'].includes(form.engine) && <div className="slider-row">
               <div className="slider-head">
                 <span>{t('duration')}</span>
                 <span className="slider-val">{form.duration_s} {t('seconds')}</span>
@@ -289,6 +303,7 @@ export default function Composer({page, visible = true, resumeTrack, clearResume
               <label className="field">
                 <span>{t('engine')}</span>
                 <select value={form.engine} onChange={(e) => { const engine = e.target.value; setForm((f) => ({ ...f, engine, duration_s: engine === 'local' ? Math.min(120, f.duration_s) : f.duration_s, ...(engine === 'local' ? { instrumental: true, want_stems: false, want_mastering: false, want_midi: false } : {}) })) }}>
+                  {publicGpu && <><option value="gpu-voice">GPU · Canción con voz</option><option value="gpu-preview">GPU · MusicGen</option></>}
                   <option value="auto">{t('engineAuto')}</option>
                   <option value="local">{t('localEngine')}</option>
                   {engines.map((en) => (
@@ -303,11 +318,11 @@ export default function Composer({page, visible = true, resumeTrack, clearResume
 
             <div className="chips">
               <label className={'chip' + (form.want_stems ? ' on' : '')}>
-                <input type="checkbox" disabled={clientRender || isVocal} checked={form.want_stems} onChange={(e) => set('want_stems', e.target.checked)} />
+                <input type="checkbox" disabled={clientRender || isVocal || gpuMode} checked={form.want_stems} onChange={(e) => set('want_stems', e.target.checked)} />
                 <b>{t('stems')}</b><small>{t('stemsHint')}</small>
               </label>
               <label className={'chip' + (form.want_mastering ? ' on' : '')}>
-                <input type="checkbox" disabled={clientRender || isVocal} checked={form.want_mastering} onChange={(e) => set('want_mastering', e.target.checked)} />
+                <input type="checkbox" disabled={clientRender || isVocal || gpuMode} checked={form.want_mastering} onChange={(e) => set('want_mastering', e.target.checked)} />
                 <b>{t('mastering')}</b><small>{t('masteringHint')}</small>
               </label>
               {form.want_mastering && (
@@ -317,13 +332,14 @@ export default function Composer({page, visible = true, resumeTrack, clearResume
                 </label>
               )}
               <label className={'chip' + (form.want_midi ? ' on' : '')}>
-                <input type="checkbox" disabled={clientRender || isVocal} checked={form.want_midi} onChange={(e) => set('want_midi', e.target.checked)} />
+                <input type="checkbox" disabled={clientRender || isVocal || gpuMode} checked={form.want_midi} onChange={(e) => set('want_midi', e.target.checked)} />
                 <b>{t('midi')}</b><small>{t('midiHint')}</small>
               </label>
             </div>
           </div>
         </div>
 
+        {submitted && <p role="status">{submitted} · En cola. <button type="button" className="btn" onClick={openPlugins}>Ver trabajos</button></p>}
         {err && (
           <div className="error-box">
             {t('errorLabel')}: {err}

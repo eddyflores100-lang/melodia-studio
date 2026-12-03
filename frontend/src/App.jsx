@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { getHealth, getEngines, getGenres, getApiBase, setApiBase, getTrack, listTracks } from './api.js'
+import { CLOUD_API, getHealth, getEngines, getGenres, getApiBase, setApiBase, getTrack, listTracks } from './api.js'
 import { loadLocalTracks, saveLocalTrack, savePendingTrack, deleteLocalTrack } from './localLibrary.js'
 import { GENRE_LIST } from './localEngine.js'
 import { makeT } from './i18n.js'
@@ -9,6 +9,8 @@ import DesignArchive from './studio/DesignArchive.jsx'
 import Composer from './components/Composer.jsx'
 import StatusCard from './components/StatusCard.jsx'
 import Library from './components/Library.jsx'
+import usePlugins from './plugins/usePlugins.js'
+import PluginPanel from './plugins/PluginPanel.jsx'
 import Studio from './studio/Studio.jsx'
 
 export default function App() {
@@ -33,6 +35,8 @@ export default function App() {
   const [genres, setGenres] = useState([])
   const [active, setActive] = useState(null) // track being polled
   const [library, setLibrary] = useState([])
+  const rememberPlugin = useCallback(track => setLibrary(rows=>[track,...rows.filter(row=>row.id!==track.id)]),[])
+  const plugins = usePlugins(rememberPlugin,setStorageError)
   const [studioImport, setStudioImport] = useState(null)
   const [connected, setConnected] = useState(null) // null=probando · true · false
   const [apiInput, setApiInput] = useState(() => getApiBase())
@@ -123,6 +127,7 @@ export default function App() {
     if (active?.id === id) setActive(null)
     if (String(id).startsWith('local-')) {
       await deleteLocalTrack(id)
+      plugins.forget(id)
       setLibrary((lib) => lib.filter((x) => {
         if (x.id !== id) return true
         if (x.audio_url?.startsWith('blob:')) URL.revokeObjectURL(x.audio_url)
@@ -207,7 +212,7 @@ export default function App() {
                 <span className="dot" />
                 <b>NEURAL DSP GENERATOR</b>
                 <span>
-                  {connected === false
+                  {musicState.gpu ? '// PLUGINS GPU' : connected === false
                     ? `// ${t('apiOffline')}`
                     : connected === true && enginesData?.mode === 'browser-render'
                       ? `// ${t(musicState.vocal ? musicState.connected ? 'voiceAccountConnected' : musicState.configured ? 'voiceKeyReady' : 'voiceSetupRequired' : 'cloudConnected')}`
@@ -219,9 +224,10 @@ export default function App() {
               <div className="lib-head">
                 <h2>{tab === 'studio' ? 'Pro Workstation' : t('create')}</h2>
               </div>
-              <Composer page={tab} visible={composerVisible} clearResume={() => setResumeTrack(null)} resumeTrack={resumeTrack} browserRender={enginesData?.mode === 'browser-render'} lang={lang} t={t} engines={engines} genres={genres} onCreated={onCreated} onLocalProgress={onLocalProgress} onMusicState={setMusicState} />
+              <Composer plugins={plugins} openPlugins={()=>navigate('plugins')} publicGpu={enginesData?.mode === 'browser-render' || (!enginesData && apiUrl === CLOUD_API)} page={tab} visible={composerVisible} clearResume={() => setResumeTrack(null)} resumeTrack={resumeTrack} browserRender={enginesData?.mode === 'browser-render'} lang={lang} t={t} engines={engines} genres={genres} onCreated={onCreated} onLocalProgress={onLocalProgress} onMusicState={setMusicState} />
               {active && <StatusCard track={active} t={t} onRetry={() => setActive(null)} onSend={() => openInStudio(active)} />}
           </div>
+          {tab === 'plugins' && <PluginPanel runtime={plugins} onOpen={openInStudio} onCreate={()=>navigate('create')}/>}
           {tab === 'designs' && <DesignArchive lang={lang} onNavigate={navigate}/>}
           {tab === 'library' && (
             <Library tracks={library} onSession={id => { setStudioImport({ id: crypto.randomUUID(), sessionId:id }); navigate('studio') }} t={t} lang={lang} onPlay={track => openInStudio(track,true)} onOpenStudio={openInStudio} onDelete={removeTrack} onRefresh={refreshLibrary} onResume={(track) => { setResumeTrack(track); setActive(track); navigate('create') }} />
