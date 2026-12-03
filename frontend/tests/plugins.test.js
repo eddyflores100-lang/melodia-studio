@@ -62,3 +62,10 @@ test('after SSE completes, retries only download the validated file, without cre
  }}),/no válido/)
  await assert.rejects(collectGpu({...job,plugin_media:'https://other.example/audio'},null),/Conecta/)
 })
+
+test('ACE 1.5 text-to-music fills required empty reference and extraction slots',()=>{
+ const names=['generation_mode','simple_query_input','simple_vocal_language','param_4','param_5','param_9','param_15','param_16','param_32']
+ const params=[...names.map(parameter_name=>({parameter_name})),...[['param_14','Audio'],['param_17','Audio'],['param_18','Textbox'],['param_47','Dropdown']].map(([parameter_name,component])=>({parameter_name,component,parameter_has_default:false}))]
+ assert.deepEqual(gpuPlugins[0].build(params,{...preview,language:'es',mode:'voice'}).slice(-4),[null,null,'',null])
+ assert.throws(()=>gpuPlugins[0].build([...params,{parameter_name:'unexpected'}],preview),/obligatorio/)
+})

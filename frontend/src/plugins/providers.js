@@ -28,7 +28,14 @@ function ace15(params, task) {
   const simple=task.mode==='voice' && !task.lyrics.trim()
   const models=params.find(p=>p.parameter_name==='selected_model')?.type?.enum || []
   const turbo=models.includes('acestep-v15-turbo') ? {selected_model:'acestep-v15-turbo'} : {}
-  return inputs(params,{...turbo,param_32:simple,generation_mode:simple?'simple':'custom',simple_query_input:simple?caption(task):'',simple_vocal_language:task.language,
+  // Gradio marks these four inputs required on the wire. Text-to-music uses
+  // empty audio slots, no source codes and no track to extract.
+  const emptyInputs={}
+  for(const [name,component,value] of [['param_14','Audio',null],['param_17','Audio',null],['param_18','Textbox',''],['param_47','Dropdown',null]]) {
+    const input=params.find(p=>p.parameter_name===name)
+    if(input?.component===component)emptyInputs[name]=value
+  }
+  return inputs(params,{...turbo,...emptyInputs,param_32:simple,generation_mode:simple?'simple':'custom',simple_query_input:simple?caption(task):'',simple_vocal_language:task.language,
     param_4:caption(task),param_5:task.mode==='voice'?task.lyrics:'[Instrumental]',param_9:task.language,param_15:task.duration_s,param_16:1})
 }
 function ace(params, task) {
