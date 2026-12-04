@@ -17,4 +17,4 @@ export const recordings = [
   ['Cumbia de patio · flauta y güiro','patio'],
   ['Pasillo a tres · guitarra','tres'],
   ['Al caer la tarde · bolero de piano','tarde']
-].map(([title,file])=>({id:'example-'+file,title,audio_url:new URL(file+'.mp3',bankBase).href,_audioMime:'audio/mpeg'}))
+].map(([title,file])=>({id:'example-'+file,title,audio_url:new URL(file+'.mp3?v=2',bankBase).href,sessionUrl:new URL(file+'.session.gz',bankBase).href,midiUrl:new URL(file+'.mid',bankBase).href,_audioMime:'audio/mpeg'}))

@@ -34,3 +34,42 @@ export function download(data,name,type='application/octet-stream') {
   const url=URL.createObjectURL(data instanceof Blob?data:new Blob([data],{type}))
   const link=document.createElement('a');link.href=url;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)
 }
+
+function midiChunk(events){
+  let previous=0
+  const bytes=[]
+  events.sort((a,b)=>a.tick-b.tick || (a.order??0)-(b.order??0))
+  for(const event of events){
+    bytes.push(...variable(event.tick-previous),...event.bytes)
+    previous=event.tick
+  }
+  bytes.push(0,255,47,0)
+  return [77,84,114,107,...[24,16,8,0].map(s=>(bytes.length>>>s)&255),...bytes]
+}
+export function encodeArrangementMidi(project){
+  const tempo=Math.round(60_000_000/project.bpm)
+  const tracks=project.tracks.filter(t=>t.type==='midi' && t.clips.some(c=>c.notes?.length))
+  const chunks=[midiChunk([
+    {tick:0,bytes:[255,81,3,(tempo>>16)&255,(tempo>>8)&255,tempo&255]},
+    {tick:0,bytes:[255,88,4,project.meter||4,2,24,8]}
+  ])]
+  const programs={piano:0,guitar:24,bass:32,flute:73}
+  let melodicChannel=0
+  for(const track of tracks){
+    const drum=track.instrument==='percussion'
+    const ch=drum?9:(melodicChannel++%15)
+    const channel=!drum && ch>=9?ch+1:ch
+    const name=new TextEncoder().encode(track.name)
+    const events=[{tick:0,bytes:[255,3,...variable(name.length),...name]}]
+    if(!drum)events.push({tick:0,bytes:[192+channel,programs[track.instrument]??0]})
+    for(const clip of track.clips)for(const note of clip.notes||[]){
+      if(note.beat>=clip.beats)continue
+      const tick=Math.round((clip.start*project.bpm/60+note.beat)*480)
+      const end=tick+Math.max(1,Math.round(Math.min(note.length,clip.beats-note.beat)*480))
+      events.push({tick,order:2,bytes:[144+channel,note.pitch,Math.max(1,Math.round(note.velocity*127))]},
+        {tick:end,order:1,bytes:[128+channel,note.pitch,0]})
+    }
+    chunks.push(midiChunk(events))
+  }
+  return Uint8Array.from([77,84,104,100,0,0,0,6,0,1,0,chunks.length,1,224,...chunks.flat()])
+}

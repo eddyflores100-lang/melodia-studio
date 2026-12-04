@@ -1,4 +1,4 @@
-import {pitchedInstruments} from '../acoustic/bank.js'
+import {sampledInstruments} from '../acoustic/bank.js'
 export const COLORS = ['#b7a5fb', '#efa65d', '#6bcdb3', '#6db9ea', '#ed8fae', '#c6d07d']
 export const MAX_TRACKS = 16
 export const MAX_SAMPLES = 96_000_000
@@ -86,10 +86,10 @@ export function validateProject(raw, assets) {
   const ids = new Set()
   const unique = id => { if (typeof id !== 'string' || !id || ids.has(id)) throw new Error('El proyecto contiene identificadores dañados.'); ids.add(id); return id }
   const bpm = clamp(raw.bpm, 40, 240)
-  return { id: String(raw.id || uid()), version: 1, name: String(raw.name || 'Sesión').slice(0,100), bpm, snap: raw.snap !== false,
+  return { id: String(raw.id || uid()), version: 1, name: String(raw.name || 'Sesión').slice(0,100), bpm, meter: raw.meter===3?3:4, snap: raw.snap !== false,
     master: { gainDb: clamp(raw.master?.gainDb, -60, 6), compressor: !!raw.master?.compressor },
     loop: { enabled: !!raw.loop?.enabled, start: clamp(raw.loop?.start, 0, 600), end: clamp(Math.max(Number(raw.loop?.end) || 8, (Number(raw.loop?.start) || 0) + .1), .1, 1200) },
-    tracks: raw.tracks.map((t, i) => ({ ...newTrack(String(t.name || `Pista ${i+1}`).slice(0,80), i, t.type === 'midi' ? 'midi' : 'audio'), id: unique(t.id), color: /^#[0-9a-f]{6}$/i.test(t.color || '') ? t.color : COLORS[i % COLORS.length], gainDb: clamp(t.gainDb, -60, 6), pan: clamp(t.pan, -1, 1), muted: !!t.muted, solo: !!t.solo, channelComp: !!t.channelComp, eq: { presence: clamp(t.eq?.presence, -12, 12), low: clamp(t.eq?.low, -12, 12), mid: clamp(t.eq?.mid, -12, 12), high: clamp(t.eq?.high, -12, 12) }, reverb: clamp(t.reverb, 0, 1), delay: clamp(t.delay, 0, 1), instrument: [...pitchedInstruments,'sine','triangle','sawtooth','square'].includes(t.instrument) ? t.instrument : 'triangle',
+    tracks: raw.tracks.map((t, i) => ({ ...newTrack(String(t.name || `Pista ${i+1}`).slice(0,80), i, t.type === 'midi' ? 'midi' : 'audio'), id: unique(t.id), color: /^#[0-9a-f]{6}$/i.test(t.color || '') ? t.color : COLORS[i % COLORS.length], gainDb: clamp(t.gainDb, -60, 6), pan: clamp(t.pan, -1, 1), muted: !!t.muted, solo: !!t.solo, channelComp: !!t.channelComp, eq: { presence: clamp(t.eq?.presence, -12, 12), low: clamp(t.eq?.low, -12, 12), mid: clamp(t.eq?.mid, -12, 12), high: clamp(t.eq?.high, -12, 12) }, reverb: clamp(t.reverb, 0, 1), delay: clamp(t.delay, 0, 1), instrument: [...sampledInstruments,'sine','triangle','sawtooth','square'].includes(t.instrument) ? t.instrument : 'triangle',
       clips: (Array.isArray(t.clips) ? t.clips : []).slice(0,256).map(c => {
         const base = { id: unique(c.id), name: String(c.name || 'Clip').slice(0,100), start: clamp(c.start, 0, 600) }
         if (t.type === 'midi') return { ...base, beats: clamp(c.beats || 16, .25, 128), notes: (Array.isArray(c.notes) ? c.notes : []).slice(0,2048).map(n => ({ id: unique(n.id), pitch: Math.round(clamp(n.pitch,0,127)), beat: clamp(n.beat,0,128), length: clamp(n.length,.0625,128), velocity: clamp(n.velocity,.01,1) })) }

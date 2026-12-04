@@ -8,7 +8,7 @@ export const Waveform = memo(function Waveform({ asset, clip }) {
 
 export default function Timeline({ project, assets, selected, position, zoom, onSelect, onSeek, onEdit, onCheckpoint, s }) {
   const gesture=useRef(null)
-  const pixels=zoom*project.bpm/60,bar=60/project.bpm*4
+  const pixels=zoom*project.bpm/60,bar=60/project.bpm*(project.meter||4)
   const duration=Math.max(bar*8,projectDuration(project)+bar*2),width=Math.max(680,duration*pixels)
   const rulers=Array.from({length:Math.ceil(duration/bar)},(_,i)=>i)
   function begin(event,track,clip,edge='move'){
@@ -37,10 +37,10 @@ export default function Timeline({ project, assets, selected, position, zoom, on
         {project.tracks.map((track,index)=><React.Fragment key={track.id}>
           <div className={'daw-lane-header'+(selected.trackId===track.id?' selected':'')} style={{'--track-color':track.color}} onClick={()=>onSelect(track.id,track.clips[0]?.id)}>
             <span className="daw-track-index">{String(index+1).padStart(2,'0')}</span>
-            <div className="daw-track-label"><b>{track.name}</b><small>{track.type==='midi'?'MIDI / SYNTH':'AUDIO / STEREO'}</small></div>
+            <div className="daw-track-label"><b>{track.name}</b><small>{track.type==='midi'?'MIDI':'AUDIO / STEREO'}</small></div>
             <div className="daw-track-switches"><button type="button" aria-label={`${s('mute')} ${track.name}`} aria-pressed={track.muted} className={track.muted?'muted':''} onClick={e=>{e.stopPropagation();onEdit(track.id,null,{muted:!track.muted})}}>M</button><button type="button" aria-label={`${s('solo')} ${track.name}`} aria-pressed={track.solo} className={track.solo?'solo':''} onClick={e=>{e.stopPropagation();onEdit(track.id,null,{solo:!track.solo})}}>S</button></div>
           </div>
-          <div className={'daw-lane'+(track.muted?' muted-lane':'')} style={{width,backgroundSize:`${bar*pixels}px 100%,${bar*pixels/4}px 100%`}} onPointerDown={event=>{onSelect(track.id,null);onSeek(clamp((event.clientX-event.currentTarget.getBoundingClientRect().left)/pixels,0,600))}}>
+          <div className={'daw-lane'+(track.muted?' muted-lane':'')} style={{width,backgroundSize:`${bar*pixels}px 100%,${bar*pixels/(project.meter||4)}px 100%`}} onPointerDown={event=>{onSelect(track.id,null);onSeek(clamp((event.clientX-event.currentTarget.getBoundingClientRect().left)/pixels,0,600))}}>
             {!track.clips.length&&<span className="daw-lane-empty">{s('noClips')}</span>}
             {track.clips.map(clip=><div key={clip.id} className={'daw-clip'+(selected.clipId===clip.id?' selected':'')} style={{left:clip.start*pixels,width:Math.max(8,clipDuration(clip,project.bpm)*pixels),'--track-color':track.color}} onPointerDown={event=>begin(event,track,clip)} onPointerMove={drag} onPointerUp={()=>{gesture.current=null}} onPointerCancel={()=>{gesture.current=null}} role="button" tabIndex={0} aria-label={`${clip.name} · ${clip.start.toFixed(2)} s`} onKeyDown={e=>{if(e.key==='Enter')onSelect(track.id,clip.id)}}>
               <b>{clip.name}</b>

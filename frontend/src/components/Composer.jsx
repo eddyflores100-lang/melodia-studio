@@ -5,6 +5,7 @@ import { renderAcoustic } from '../acoustic/render.js'
 import { renderLocal } from '../localRenderer.js'
 import { MOODS, VOCALS } from '../i18n.js'
 import Icon from './Icons.jsx'
+import ArrangementControls from './ArrangementControls.jsx'
 import MusicConnectionDialog from './MusicConnectionDialog.jsx'
 
 const DURATIONS = [15, 30, 45, 60, 90, 120, 180, 240]
@@ -16,6 +17,7 @@ export default function Composer({plugins, publicGpu, openPlugins, page, visible
     instrumental: !!publicGpu, duration_s: 45, engine: publicGpu ? 'ensemble' : 'auto',
     want_loudness: true, want_stems: false, want_mastering: false, want_midi: false,
   })
+  const [direction,setDirection]=useState({})
   const [hfConnection, setHfConnection] = useState(null)
   const [checkingAccount, setCheckingAccount] = useState(false)
   // Session memory only: navigation and mode changes must not discard the key.
@@ -108,7 +110,7 @@ export default function Composer({plugins, publicGpu, openPlugins, page, visible
     let pending = resumeTrack
     try {
       if (ensemble) {
-        const track=await renderAcoustic(form,(stage,progress)=>onLocalProgress?.({id:'ensemble-preview',stage,status:'running',progress,_preview:true}))
+        const track=await renderAcoustic({...form,direction},(stage,progress)=>onLocalProgress?.({id:'ensemble-preview',stage,status:'running',progress,_preview:true}))
         onCreated(track)
         return
       }
@@ -186,6 +188,7 @@ export default function Composer({plugins, publicGpu, openPlugins, page, visible
           <option value="auto">Instrumental</option><option value="gpu-voice">Canción con voz</option><option value="gpu-preview">Boceto breve · MusicGen</option></select></label>
           <p>GPU · {plugins.selected || 'Acceso público gratuito'}</p><button className="btn" type="button" onClick={openPlugins}>Plugins, cuentas y trabajos</button></div>}
         {ensemble && <p className="hint">{lang==='es'?'Describe el ritmo, el instrumento principal y el carácter. Por ejemplo, «pasillo íntimo de guitarra a 108 BPM». La primera creación descarga el modelo de melodía (13 MB).':'Describe a rhythm, lead instrument and mood, for example “an intimate guitar waltz at 108 BPM”. The first take downloads the melody model (13 MB).'}</p>}
+        {ensemble && <ArrangementControls value={direction} onChange={setDirection} busy={busy} lang={lang}/>}
         {browserRender && !ensemble && !gpuMode && <div className="prompt-tools">
           <button type="button" disabled={busy} className={'tool-chip'+(!isVocal?' on':'')} onClick={() => { clearResume?.(); setForm(f=>({...f,engine:'cloud',instrumental:true})) }}>{t('instrumentalShort')}</button>
           <button type="button" disabled={busy} className={'tool-chip'+(isVocal?' on':'')} onClick={() => { setForm(f=>({...f,engine:'ace-step-hf',instrumental:false,want_stems:false,want_midi:false,want_mastering:false})) }}>{t('vocalSong')}</button>

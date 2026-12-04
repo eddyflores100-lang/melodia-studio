@@ -5,19 +5,19 @@ const progressions = [
   ['Synthwave · Dm – B♭ – F – C', [[62,65,69],[58,62,65],[53,57,60],[60,64,67]]],
   ['Berlin · Dm – F/C – G/B – B♭6', [[62,65,69],[60,65,69],[59,62,67],[58,62,65,67]]]
 ]
-export default function Harmony({clip,onInsert}) {
+export default function Harmony({clip,meter=4,onInsert}) {
   const [preset,setPreset]=useState(0), [mode,setMode]=useState('chord')
   function insert() {
     const start = clip.notes.reduce((last,n)=>Math.max(last,n.beat+n.length),0)
-    const bar = Math.ceil(start/4)*4
+    const bar = Math.ceil(start/meter)*meter
     const notes = progressions[preset][1].flatMap((chord,i) => {
-      const beat = bar+i*4
+      const beat = bar+i*meter
       const pitches = mode==='down' ? [...chord].reverse() : chord
       return mode==='chord'
-        ? pitches.map(pitch=>({id:uid(), pitch, beat, length:3.9, velocity:.75}))
-        : Array.from({length:16},(_,j)=>({id:uid(),pitch:pitches[j%pitches.length],beat:beat+j*.25,length:.19,velocity:j%4===0?.84:.68}))
+        ? pitches.map(pitch=>({id:uid(), pitch, beat, length:meter-.1, velocity:.75}))
+        : Array.from({length:meter*4},(_,j)=>({id:uid(),pitch:pitches[j%pitches.length],beat:beat+j*.25,length:.19,velocity:j%4===0?.84:.68}))
     })
-    onInsert({beats:Math.max(clip.beats,bar+16),notes:[...clip.notes,...notes]})
+    onInsert({beats:Math.max(clip.beats,bar+4*meter),notes:[...clip.notes,...notes]})
   }
   const limit = clip.notes.some(n=>n.beat+n.length>112)
   return <section className="harmony-rack"><h3>Generador armónico</h3>

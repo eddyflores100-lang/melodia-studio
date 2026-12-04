@@ -1,4 +1,4 @@
-import {instrumentBuffer,pitchedInstruments,pitchedSample} from '../acoustic/bank.js'
+import {instrumentBuffer,sampledInstruments,pitchedSample} from '../acoustic/bank.js'
 import { audible, clipDuration, projectDuration, dbToGain, validateAsset, uid } from './model.js'
 
 function impulse(context) {
@@ -72,12 +72,12 @@ function audioBuffer(context,asset,cache) {
 }
 function fadeValue(clip,at) { return Math.max(0,Math.min(1,clip.fadeIn>0?at/clip.fadeIn:1,clip.fadeOut>0?(clip.duration-at)/clip.fadeOut:1)) }
 async function projectInstruments(project,loader=instrumentBuffer) {
-  const names=new Set(project.tracks.filter(track=>pitchedInstruments.includes(track.instrument) && track.clips.some(c=>c.notes?.length)).map(t=>t.instrument))
+  const names=new Set(project.tracks.filter(track=>sampledInstruments.includes(track.instrument) && track.clips.some(c=>c.notes?.length)).map(t=>t.instrument))
   return Object.fromEntries(await Promise.all([...names].map(async n=>[n,await loader(n)])))
 }
 function playSample(context,input,buffer,instrument,note,when,elapsed,length,keep){
   const [root,,start,size]=pitchedSample(instrument,note.pitch,note.velocity)
-  const ratio=2**((note.pitch-root)/12),offset=elapsed*ratio
+  const ratio=instrument==='percussion'?1:2**((note.pitch-root)/12),offset=elapsed*ratio
   const life=Math.min(length,(size/32000-offset)/ratio)
   if(life<=0)return
   const source=context.createBufferSource(),gain=context.createGain()
@@ -124,7 +124,7 @@ export function scheduleWindow(context,graph,project,assets,from,to,when,{cache=
   }
   if(metronome){const beat=60/project.bpm;for(let i=Math.ceil(from/beat);i*beat<to;i++){
     const oscillator=context.createOscillator(),gain=context.createGain(),t=when+i*beat-from
-    oscillator.frequency.value=i%4===0?1300:900;gain.gain.setValueAtTime(.045,t);gain.gain.exponentialRampToValueAtTime(.0001,t+.025);oscillator.connect(gain);gain.connect(graph.input);keep(oscillator,gain);oscillator.start(t);oscillator.stop(t+.03)
+    oscillator.frequency.value=i%(project.meter||4)===0?1300:900;gain.gain.setValueAtTime(.045,t);gain.gain.exponentialRampToValueAtTime(.0001,t+.025);oscillator.connect(gain);gain.connect(graph.input);keep(oscillator,gain);oscillator.start(t);oscillator.stop(t+.03)
   }}
   return sources
 }
@@ -184,7 +184,7 @@ export class StudioAudioEngine {
     const context=this.ensure(),track=this.project.tracks.find(t=>t.id===trackId)
     if(!track)return
     if(context.state==='suspended')await context.resume()
-    const buffer=pitchedInstruments.includes(track.instrument)?await instrumentBuffer(track.instrument):null
+    const buffer=sampledInstruments.includes(track.instrument)?await instrumentBuffer(track.instrument):null
     if(context.state==='closed' || !this.project.tracks.some(t=>t.id===trackId))return
     const graph=makeGraph(context,this.project),at=context.currentTime,input=graph.tracks.get(trackId).input
     const cleanup=(source,gain)=>{source.onended=()=>{source.disconnect();gain.disconnect();graph.dispose()}}

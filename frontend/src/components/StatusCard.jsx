@@ -1,10 +1,11 @@
 import {absUrl} from '../api.js'
+import ArrangementActions from './ArrangementActions.jsx'
 import React, { useState } from 'react'
 import Icon from './Icons.jsx'
 
 const STAGES = ['queued', 'planning', 'rendering', 'loudness', 'stems', 'mastering', 'midi', 'encoding', 'completed']
 
-export default function StatusCard({ track, t, onRetry, onSend }) {
+export default function StatusCard({ track, t, onRetry, onSend, onArrangement, lang }) {
   const [showLyrics, setShowLyrics] = useState(false)
   if (!track) return null
 
@@ -82,6 +83,7 @@ export default function StatusCard({ track, t, onRetry, onSend }) {
         </div>
       )}
       {track.status === 'completed' && track.audio_url && <audio controls preload="metadata" aria-label={track.title} src={absUrl(track.audio_url)} style={{width:'100%'}}/>}
+      <ArrangementActions track={track} onOpen={onArrangement} lang={lang}/>
       {track.status === 'completed' && track.audio_url && onSend && <button className="btn primary" onClick={onSend}>{t('sendStudio')}</button>}
     </section>
   )

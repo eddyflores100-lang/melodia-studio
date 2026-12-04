@@ -1,8 +1,10 @@
+import ArrangementActions from './ArrangementActions.jsx'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { absUrl, deleteTrack, trackMidiUrl, trackStemUrl } from '../api.js'
 import { coverUrl } from '../cover.js'
 import { listProjects } from '../studio/storage.js'
 import LibraryAudio, { recordings } from './LibraryAudio.jsx'
+import {gunzipSync,strFromU8} from 'fflate'
 import Icon from './Icons.jsx'
 
 function jobStatus(status,es) {
@@ -14,9 +16,21 @@ function downloadName(track) {
   return (track.title || track.id).replace(/[^\p{L}\p{N} _.-]+/gu,'_').slice(0,100)+'.'+ext
 }
 
-export default function Library({ tracks, t, lang, onOpenJobs, onOpenStudio, onSession, onDelete, onRefresh, onResume }) {
+export default function Library({ tracks, t, lang, onOpenJobs, onArrangement, onOpenStudio, onSession, onDelete, onRefresh, onResume }) {
   const playing=useRef(null)
   const es=lang==='es'
+  const [exampleError,setExampleError]=useState('')
+  async function editExample(track){
+    setExampleError('')
+    try{
+      const response=await fetch(track.sessionUrl)
+      if(!response.ok)throw new Error()
+      const bytes=new Uint8Array(await response.arrayBuffer())
+      const arrangement=JSON.parse(strFromU8(bytes[0]===31?gunzipSync(bytes):bytes))
+      playing.current?.pause()
+      onArrangement({...track,arrangement})
+    }catch{setExampleError(es?'No se pudo abrir el arreglo. Vuelve a intentarlo.':'Could not load the arrangement. Try again.')}
+  }
   function playAudio(element) {
     if(playing.current && playing.current!==element)playing.current.pause()
     playing.current=element
@@ -98,7 +112,8 @@ export default function Library({ tracks, t, lang, onOpenJobs, onOpenStudio, onS
         {[['all',es?'Mis pistas':'My tracks',audioTracks.length],['mix','Masters',audioTracks.filter(t=>t._mix).length],['sessions','Sesiones DAW',sessions.length],['favorites','Favoritos',audioTracks.filter(t=>favorites.includes(t.id)).length],['jobs',es?'Trabajos sin audio':'Jobs without audio',jobs.length],['examples',es?'Ejemplos':'Examples',recordings.length]].map(([key,label,count])=><button key={key} aria-pressed={category===key} onClick={()=>setCategory(key)}>{label} <b>{count}</b></button>)}
       </div>{(category==='examples' || (category==='all' && !audioTracks.length)) && <section className="library-examples">
         <h3>{es?'Composiciones del ensamble':'Acoustic ensemble pieces'}</h3>
-        {recordings.map(track=><article key={track.id}><strong>{track.title}</strong><LibraryAudio track={track} onPlay={playAudio} lang={lang}/></article>)}
+        {exampleError && <p role="alert">{exampleError}</p>}
+        {recordings.map(track=><article key={track.id}><strong>{track.title}</strong><LibraryAudio track={track} onPlay={playAudio} lang={lang}/><div className="song-actions"><button className="btn" onClick={()=>editExample(track)}>{es?'Editar arreglo por pistas':'Edit arrangement by track'}</button><a className="btn" href={track.midiUrl} download>{es?'MIDI multipista':'Multitrack MIDI'}</a></div></article>)}
       </section>}
       {category==='examples' ? null : category==='jobs' ? <section className="library-jobs">
         {!jobs.length && <p>{es?'No hay trabajos sin audio.':'There are no jobs without audio.'}</p>}
@@ -130,6 +145,7 @@ export default function Library({ tracks, t, lang, onOpenJobs, onOpenStudio, onS
               <h3 className="song-title">{tr.title || `#${tr.id.slice(0, 8)}`}</h3>
               <p className="song-sub">{subLine(tr)}</p>
               <LibraryAudio track={tr} onPlay={playAudio} lang={lang}/>
+              <ArrangementActions track={tr} onOpen={track=>{playing.current?.pause();onArrangement(track)}} lang={lang}/>
               <div className="song-actions"><button className="btn" aria-label="Favorito" aria-pressed={favorites.includes(tr.id)} onClick={()=>favorite(tr.id)}>{favorites.includes(tr.id)?'★':'☆'}</button>
                 {tr.audio_url && <button className="btn" onClick={() => {playing.current?.pause();onOpenStudio(tr)}}>{t('sendStudio')}</button>}
                 {tr.audio_url && (

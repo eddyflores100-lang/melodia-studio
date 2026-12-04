@@ -150,6 +150,11 @@ export default function App() {
     navigate(autoplay ? 'mixer' : 'studio')
   }, [navigate])
 
+  const openArrangement = track => {
+    setStudioImport({id:crypto.randomUUID(),arrangement:track.arrangement})
+    navigate('studio')
+  }
+
   const toggleLang = useCallback(() => setLang((l) => (l === 'es' ? 'en' : 'es')), [])
   const engines = enginesData?.engines || []
   const dot = connected === true ? 'dot-ok' : connected === false ? 'dot-off' : 'dot-wait'
@@ -231,12 +236,12 @@ export default function App() {
                 <h2>{tab === 'studio' ? 'Pro Workstation' : t('create')}</h2>
               </div>
               <Composer plugins={plugins} openPlugins={()=>navigate('plugins')} publicGpu={enginesData?.mode === 'browser-render' || (!enginesData && apiUrl === CLOUD_API)} page={tab} visible={composerVisible} clearResume={() => setResumeTrack(null)} resumeTrack={resumeTrack} browserRender={enginesData?.mode === 'browser-render'} lang={lang} t={t} engines={engines} genres={genres} onCreated={onCreated} onLocalProgress={onLocalProgress} onMusicState={setMusicState} />
-              {active && <StatusCard track={active} t={t} onRetry={() => setActive(null)} onSend={() => openInStudio(active)} />}
+              {active && <StatusCard lang={lang} onArrangement={openArrangement} track={active} t={t} onRetry={() => setActive(null)} onSend={() => openInStudio(active)} />}
           </div>
           {tab === 'plugins' && <PluginPanel runtime={plugins} onOpen={openInStudio} onCreate={()=>navigate('create')}/>}
           {tab === 'designs' && <DesignArchive lang={lang} onNavigate={navigate}/>}
           {tab === 'library' && (
-            <Library tracks={library} onSession={id => { setStudioImport({ id: crypto.randomUUID(), sessionId:id }); navigate('studio') }} t={t} lang={lang} onOpenJobs={()=>navigate('plugins')} onOpenStudio={openInStudio} onDelete={removeTrack} onRefresh={refreshLibrary} onResume={(track) => { setResumeTrack(track); setActive(track); navigate('create') }} />
+            <Library onArrangement={openArrangement} tracks={library} onSession={id => { setStudioImport({ id: crypto.randomUUID(), sessionId:id }); navigate('studio') }} t={t} lang={lang} onOpenJobs={()=>navigate('plugins')} onOpenStudio={openInStudio} onDelete={removeTrack} onRefresh={refreshLibrary} onResume={(track) => { setResumeTrack(track); setActive(track); navigate('create') }} />
           )}
         </div>
 
