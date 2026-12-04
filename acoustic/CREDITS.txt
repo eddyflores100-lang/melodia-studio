@@ -1,0 +1,20 @@
+MelodIA Studio — Acoustic ensemble
+
+Individual notes and percussion hits were trimmed, downmixed and assembled into audio sprites at 32 kHz.
+Nylon guitar and piano: Meta Open Sound, Meta. Instrument recordings released under CC0 1.0.
+https://github.com/facebookincubator/Meta-open-sound/tree/514c926efecdb3c7812bf00eedf8e5c8d61dd681/systems/instruments
+
+Pizzicato contrabass and flute: Versilian Studios Chamber Orchestra 2 Community Edition, CC0 1.0.
+https://github.com/sgossner/VSCO-2-CE/tree/440300901dfe9275fd84e0b7763af1f8443ae62e
+
+Bongos, cajon, shaker and guiro: Versilian Community Sample Library, CC0 1.0.
+https://github.com/sgossner/VCSL/tree/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e
+https://creativecommons.org/publicdomain/zero/1.0/
+
+The melody engine loads the Magenta basic_rnn checkpoint from Google's public model repository and verifies its four weight shards. MelodIA performs inference, accompaniment arrangement and rendering locally.
+https://github.com/magenta/magenta-js/tree/master/music/checkpoints
+
+Example compositions rendered by MelodIA:
+patio.mp3  — Cumbia de patio; seed 42938; 98 BPM; 27 seconds.
+tres.mp3   — Pasillo a tres; seed 11801; 108 BPM; 26 seconds.
+tarde.mp3  — Al caer la tarde; seed 79894; 82 BPM; 29 seconds.
