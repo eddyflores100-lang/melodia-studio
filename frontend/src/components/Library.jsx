@@ -97,7 +97,7 @@ export default function Library({ tracks, t, lang, onOpenJobs, onOpenStudio, onS
       </aside><div className="matrix-records"><div className="archive-types">
         {[['all',es?'Mis pistas':'My tracks',audioTracks.length],['mix','Masters',audioTracks.filter(t=>t._mix).length],['sessions','Sesiones DAW',sessions.length],['favorites','Favoritos',audioTracks.filter(t=>favorites.includes(t.id)).length],['jobs',es?'Trabajos sin audio':'Jobs without audio',jobs.length],['examples',es?'Ejemplos':'Examples',recordings.length]].map(([key,label,count])=><button key={key} aria-pressed={category===key} onClick={()=>setCategory(key)}>{label} <b>{count}</b></button>)}
       </div>{(category==='examples' || (category==='all' && !audioTracks.length)) && <section className="library-examples">
-        <h3>{es?'Ejemplos del proyecto':'Project examples'}</h3>
+        <h3>{es?'Composiciones del ensamble':'Acoustic ensemble pieces'}</h3>
         {recordings.map(track=><article key={track.id}><strong>{track.title}</strong><LibraryAudio track={track} onPlay={playAudio} lang={lang}/></article>)}
       </section>}
       {category==='examples' ? null : category==='jobs' ? <section className="library-jobs">

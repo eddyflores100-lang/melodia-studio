@@ -56,6 +56,7 @@ test('three-band EQ changes the rendered signal and a seeked clip starts at its 
 })
 test('MIDI notes synthesize audible audio and export as a standard MIDI file',async()=>{
  const project=newProject();project.tracks=[newTrack('Teclado',0,'midi')];project.tracks[0].clips[0].beats=1;project.tracks[0].clips[0].notes=[{id:uid(),pitch:69,beat:0,length:1,velocity:.8}]
+ project.tracks[0].instrument='triangle' // Legacy sessions retain their original oscillator.
  const audio=await offline(project,{})
  assert.ok(rms(audio)>.01)
  const midi=encodeMidi(project,project.tracks[0]);assert.equal(new TextDecoder().decode(midi.slice(0,4)),'MThd');assert.ok([...midi].some((v,i)=>v===144&&midi[i+1]===69))

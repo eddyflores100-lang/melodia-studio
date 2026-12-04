@@ -1,3 +1,4 @@
+import {absUrl} from '../api.js'
 import React, { useState } from 'react'
 import Icon from './Icons.jsx'
 
@@ -80,6 +81,7 @@ export default function StatusCard({ track, t, onRetry, onSend }) {
           {showLyrics && <pre>{track.lyrics}</pre>}
         </div>
       )}
+      {track.status === 'completed' && track.audio_url && <audio controls preload="metadata" aria-label={track.title} src={absUrl(track.audio_url)} style={{width:'100%'}}/>}
       {track.status === 'completed' && track.audio_url && onSend && <button className="btn primary" onClick={onSend}>{t('sendStudio')}</button>}
     </section>
   )

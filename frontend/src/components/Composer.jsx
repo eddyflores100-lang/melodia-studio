@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { compose, uploadReference, getApiBase, getEngines, requestPlan } from '../api.js'
 import { connectHfAccount, validateMusicKey, startVocal, observeVocal } from '../vocalClient.js'
+import { renderAcoustic } from '../acoustic/render.js'
 import { renderLocal } from '../localRenderer.js'
 import { MOODS, VOCALS } from '../i18n.js'
 import Icon from './Icons.jsx'
@@ -12,7 +13,7 @@ export default function Composer({plugins, publicGpu, openPlugins, page, visible
   const [form, setForm] = useState({
     lyrics: '', prompt: '', genre: '', mood: '', vocal_style: '',
     language: lang === 'en' ? 'en' : 'es',
-    instrumental: false, duration_s: 45, engine: 'auto',
+    instrumental: !!publicGpu, duration_s: 45, engine: publicGpu ? 'ensemble' : 'auto',
     want_loudness: true, want_stems: false, want_mastering: false, want_midi: false,
   })
   const [hfConnection, setHfConnection] = useState(null)
@@ -27,14 +28,15 @@ export default function Composer({plugins, publicGpu, openPlugins, page, visible
   const waitController = useRef(null)
   const mounted = useRef(true)
   const [submissionUncertain, setSubmissionUncertain] = useState(false)
+  const ensemble = form.engine === 'ensemble'
   const gpuMode = publicGpu && ['auto','gpu-voice','gpu-preview'].includes(form.engine)
   const gpuVoice = gpuMode && form.engine==='gpu-voice'
   const [submitted,setSubmitted] = useState('')
   const isVocal = ['ace-step-hf','minimax-fal'].includes(form.engine)
   useEffect(() => { mounted.current=true; return () => { mounted.current=false; waitController.current?.abort() } }, [])
   useEffect(() => {
-    onMusicState?.({ gpu:gpuMode, vocal: isVocal, connected: !!musicAccount, configured: form.engine === 'minimax-fal' && !!providerKey.trim() })
-  }, [gpuMode, isVocal, musicAccount, form.engine, providerKey, onMusicState])
+    onMusicState?.({ gpu:gpuMode, ensemble, vocal: isVocal, connected: !!musicAccount, configured: form.engine === 'minimax-fal' && !!providerKey.trim() })
+  }, [ensemble, gpuMode, isVocal, musicAccount, form.engine, providerKey, onMusicState])
   useEffect(() => {
     if (resumeTrack) setForm(f => ({...f, prompt:resumeTrack.prompt, lyrics:resumeTrack.lyrics || '', engine:resumeTrack.engine, instrumental:false, duration_s:resumeTrack.duration_s || 45}))
   }, [resumeTrack?.id])
@@ -49,7 +51,7 @@ export default function Composer({plugins, publicGpu, openPlugins, page, visible
   }, [page])
   const [localFallback, setLocalFallback] = useState(false)
   const isLocal = form.engine === 'local'
-  const clientRender = isLocal || (browserRender && ['auto', 'cloud'].includes(form.engine))
+  const clientRender = ensemble || isLocal || (browserRender && ['auto', 'cloud'].includes(form.engine))
   const maxDuration = clientRender || isVocal ? 120 : 240
   useEffect(() => {
     if (browserRender) setForm((f) => ({ ...f, instrumental: !['ace-step-hf','minimax-fal','gpu-voice'].includes(f.engine), duration_s: Math.min(120, f.duration_s), want_stems: false, want_mastering: false, want_midi: false }))
@@ -105,6 +107,11 @@ export default function Composer({plugins, publicGpu, openPlugins, page, visible
     setBusy(true)
     let pending = resumeTrack
     try {
+      if (ensemble) {
+        const track=await renderAcoustic(form,(stage,progress)=>onLocalProgress?.({id:'ensemble-preview',stage,status:'running',progress,_preview:true}))
+        onCreated(track)
+        return
+      }
       if (gpuMode && !pending) {
         const track=await plugins.submit({...form,mode:gpuVoice?'voice':form.engine==='gpu-preview'?'preview':'instrumental'})
         setSubmitted(track.title)
@@ -169,16 +176,17 @@ export default function Composer({plugins, publicGpu, openPlugins, page, visible
 
   return (
     <section className="composer-card">
-      {!gpuMode && !isLocal && !isVocal && browserRender && <p className="hint" role="status">{t('cloudHint')}</p>}
+      {!ensemble && !gpuMode && !isLocal && !isVocal && browserRender && <p className="hint" role="status">{t('cloudHint')}</p>}
       {isLocal && <p className="hint" role="status">{t('localHint')}</p>}
       <form onSubmit={submit}>
         <fieldset className="composer-fields" disabled={busy || checkingAccount}>
-        {publicGpu && <label className="field"><span>Procesamiento</span><select value={gpuMode?'plugins':'manual'} onChange={e=>{clearResume?.();setForm(f=>({...f,engine:e.target.value==='plugins'?'auto':'ace-step-hf',instrumental:e.target.value==='plugins'}))}}>
-          <option value="plugins">GPU automática · plugins en segundo plano</option><option value="manual">Motor manual / cuenta con planificador</option></select></label>}
+        {publicGpu && <label className="field"><span>Procesamiento</span><select value={ensemble?'ensemble':gpuMode?'plugins':'manual'} onChange={e=>{clearResume?.();setForm(f=>({...f,engine:e.target.value==='plugins'?'auto':e.target.value==='ensemble'?'ensemble':'ace-step-hf',instrumental:e.target.value!=='manual',want_loudness:true,want_stems:false,want_midi:false,want_mastering:false}))}}>
+          <option value="ensemble">Ensamble acústico · melodía con IA</option><option value="plugins">GPU automática · plugins en segundo plano</option><option value="manual">Motor manual / cuenta con planificador</option></select></label>}
         {gpuMode && <div className="vocal-setup"><label className="field"><span>Tipo de trabajo</span><select value={form.engine} onChange={e=>setForm(f=>({...f,engine:e.target.value,instrumental:e.target.value!=='gpu-voice'}))}>
           <option value="auto">Instrumental</option><option value="gpu-voice">Canción con voz</option><option value="gpu-preview">Boceto breve · MusicGen</option></select></label>
           <p>GPU · {plugins.selected || 'Acceso público gratuito'}</p><button className="btn" type="button" onClick={openPlugins}>Plugins, cuentas y trabajos</button></div>}
-        {browserRender && !gpuMode && <div className="prompt-tools">
+        {ensemble && <p className="hint">{lang==='es'?'Describe el ritmo, el instrumento principal y el carácter. Por ejemplo, «pasillo íntimo de guitarra a 108 BPM». La primera creación descarga el modelo de melodía (13 MB).':'Describe a rhythm, lead instrument and mood, for example “an intimate guitar waltz at 108 BPM”. The first take downloads the melody model (13 MB).'}</p>}
+        {browserRender && !ensemble && !gpuMode && <div className="prompt-tools">
           <button type="button" disabled={busy} className={'tool-chip'+(!isVocal?' on':'')} onClick={() => { clearResume?.(); setForm(f=>({...f,engine:'cloud',instrumental:true})) }}>{t('instrumentalShort')}</button>
           <button type="button" disabled={busy} className={'tool-chip'+(isVocal?' on':'')} onClick={() => { setForm(f=>({...f,engine:'ace-step-hf',instrumental:false,want_stems:false,want_midi:false,want_mastering:false})) }}>{t('vocalSong')}</button>
         </div>}
@@ -216,7 +224,7 @@ export default function Composer({plugins, publicGpu, openPlugins, page, visible
         {(isVocal || gpuVoice) && <label className="field vocal-lyrics"><span>{t('songLyrics')}</span><textarea rows={6} maxLength={3500} value={form.lyrics} disabled={busy || !!resumeTrack} onChange={e=>set('lyrics',e.target.value)} placeholder={t('lyricsAuto')} /></label>}
 
         {(isVocal || gpuVoice) && <div className="section-tags" aria-label="Estructura de la canción">{['Verso','Coro','Drop','Puente','Outro'].map(section=><button key={section} type="button" disabled={busy || !!resumeTrack} onClick={()=>set('lyrics',(form.lyrics+'\n['+section+']\n').trimStart().slice(0,3500))}>+ [{section}]</button>)}</div>}
-        <div className="tone-bank"><span>{lang === 'es' ? 'Estilo musical & atmósfera' : 'Musical style & atmosphere'}</span><div>{['Cumbia','Synthwave','Lo-Fi','Rock','Acústico'].map(tag=><button type="button" key={tag} disabled={busy || !!resumeTrack || form.prompt.includes(tag)} onClick={()=>set('prompt',[form.prompt.trim(),tag].filter(Boolean).join(', ').slice(0,2000))}>+ {tag}</button>)}</div></div>
+        <div className="tone-bank"><span>{lang === 'es' ? 'Estilo musical & atmósfera' : 'Musical style & atmosphere'}</span><div>{(ensemble?['Cumbia','Pasillo','Bolero','Piano','Guitarra','Flauta']:['Cumbia','Synthwave','Lo-Fi','Rock','Acústico']).map(tag=><button type="button" key={tag} disabled={busy || !!resumeTrack || form.prompt.includes(tag)} onClick={()=>set('prompt',[form.prompt.trim(),tag].filter(Boolean).join(', ').slice(0,2000))}>+ {tag}</button>)}</div></div>
         <div className="prompt-tools">
           <button
             type="button"
@@ -228,7 +236,7 @@ export default function Composer({plugins, publicGpu, openPlugins, page, visible
           </button>
           <button
             type="button"
-            disabled={isVocal || gpuMode} className={'tool-chip' + (!gpuMode && form.want_loudness ? ' on' : '')}
+            disabled={isVocal || gpuMode || ensemble} className={'tool-chip' + (!gpuMode && form.want_loudness ? ' on' : '')}
             onClick={() => set('want_loudness', !form.want_loudness)}
             title={t('loudnessHint')}
           >
@@ -302,8 +310,9 @@ export default function Composer({plugins, publicGpu, openPlugins, page, visible
             <div className="grid2" style={{ marginTop: 14 }}>
               <label className="field">
                 <span>{t('engine')}</span>
-                <select value={form.engine} onChange={(e) => { const engine = e.target.value; setForm((f) => ({ ...f, engine, duration_s: engine === 'local' ? Math.min(120, f.duration_s) : f.duration_s, ...(engine === 'local' ? { instrumental: true, want_stems: false, want_mastering: false, want_midi: false } : {}) })) }}>
+                <select value={form.engine} onChange={(e) => { const engine = e.target.value; setForm((f) => ({ ...f, engine, duration_s: ['local','ensemble'].includes(engine) ? Math.min(120, f.duration_s) : f.duration_s, ...(['local','ensemble'].includes(engine) ? { instrumental: true, want_stems: false, want_mastering: false, want_midi: false } : {}) })) }}>
                   {publicGpu && <><option value="gpu-voice">GPU · Canción con voz</option><option value="gpu-preview">GPU · MusicGen</option></>}
+                  <option value="ensemble">Ensamble acústico · MusicRNN</option>
                   <option value="auto">{t('engineAuto')}</option>
                   <option value="local">{t('localEngine')}</option>
                   {engines.map((en) => (

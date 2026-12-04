@@ -218,7 +218,7 @@ export default function App() {
                 <span className="dot" />
                 <b>NEURAL DSP GENERATOR</b>
                 <span>
-                  {musicState.gpu ? '// PLUGINS GPU' : connected === false
+                  {musicState.ensemble ? '// MUSICRNN · ENSAMBLE' : musicState.gpu ? '// PLUGINS GPU' : connected === false
                     ? `// ${t('apiOffline')}`
                     : connected === true && enginesData?.mode === 'browser-render'
                       ? `// ${t(musicState.vocal ? musicState.connected ? 'voiceAccountConnected' : musicState.configured ? 'voiceKeyReady' : 'voiceSetupRequired' : 'cloudConnected')}`

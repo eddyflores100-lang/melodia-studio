@@ -1,3 +1,4 @@
+import {instrumentBuffer,pitchedInstruments,pitchedSample} from '../acoustic/bank.js'
 import { audible, clipDuration, projectDuration, dbToGain, validateAsset, uid } from './model.js'
 
 function impulse(context) {
@@ -70,7 +71,26 @@ function audioBuffer(context,asset,cache) {
   return cache.get(asset.id)
 }
 function fadeValue(clip,at) { return Math.max(0,Math.min(1,clip.fadeIn>0?at/clip.fadeIn:1,clip.fadeOut>0?(clip.duration-at)/clip.fadeOut:1)) }
-export function scheduleWindow(context,graph,project,assets,from,to,when,{cache=new Map(),sources=new Set(),metronome=false}={}) {
+async function projectInstruments(project,loader=instrumentBuffer) {
+  const names=new Set(project.tracks.filter(track=>pitchedInstruments.includes(track.instrument) && track.clips.some(c=>c.notes?.length)).map(t=>t.instrument))
+  return Object.fromEntries(await Promise.all([...names].map(async n=>[n,await loader(n)])))
+}
+function playSample(context,input,buffer,instrument,note,when,elapsed,length,keep){
+  const [root,,start,size]=pitchedSample(instrument,note.pitch,note.velocity)
+  const ratio=2**((note.pitch-root)/12),offset=elapsed*ratio
+  const life=Math.min(length,(size/32000-offset)/ratio)
+  if(life<=0)return
+  const source=context.createBufferSource(),gain=context.createGain()
+  source.buffer=buffer;source.playbackRate.value=ratio
+  const volume=note.velocity*.55
+  gain.gain.setValueAtTime(0,when)
+  gain.gain.linearRampToValueAtTime(volume,when+Math.min(.004,life/3))
+  gain.gain.setValueAtTime(volume,when+Math.max(life/2,life-.06))
+  gain.gain.linearRampToValueAtTime(0,when+life)
+  source.connect(gain);gain.connect(input);keep(source,gain)
+  source.start(when,start/32000+offset);source.stop(when+life)
+}
+export function scheduleWindow(context,graph,project,assets,from,to,when,{cache=new Map(),sources=new Set(),metronome=false,instruments={}}={}) {
   const keep=(source,envelope)=>{sources.add(source);source.onended=()=>{sources.delete(source);source.disconnect();envelope.disconnect()}}
   for(const track of project.tracks){const channel=graph.tracks.get(track.id);if(!channel)continue
     for(const clip of track.clips){
@@ -82,6 +102,10 @@ export function scheduleWindow(context,graph,project,assets,from,to,when,{cache=
           const onset=clip.start+note.beat*60/project.bpm,finish=Math.min(clip.start+duration,onset+note.length*60/project.bpm)
           const a=Math.max(from,onset),b=Math.min(to,finish)
           if(b<=a)continue
+          if(instruments[track.instrument]){
+            playSample(context,channel.input,instruments[track.instrument],track.instrument,note,when+a-from,a-onset,b-a,keep)
+            continue
+          }
           const oscillator=context.createOscillator(),envelope=context.createGain(),t=when+a-from,length=b-a
           oscillator.type=track.instrument;oscillator.frequency.value=440*2**((note.pitch-69)/12)
           envelope.gain.setValueAtTime(0,t);envelope.gain.linearRampToValueAtTime(note.velocity*.2,t+Math.min(.008,length/3));envelope.gain.linearRampToValueAtTime(note.velocity*.14,t+Math.min(.06,length/2));envelope.gain.setValueAtTime(note.velocity*.14,t+Math.max(length-.025,length/2));envelope.gain.linearRampToValueAtTime(0,t+length)
@@ -104,12 +128,13 @@ export function scheduleWindow(context,graph,project,assets,from,to,when,{cache=
   }}
   return sources
 }
-export async function renderMix(project,assets,{sampleRate=48000,tail=1.5,contextFactory,duration=projectDuration(project)}={}) {
+export async function renderMix(project,assets,{sampleRate=48000,tail=1.5,contextFactory,loadInstrument=instrumentBuffer,duration=projectDuration(project)}={}) {
   if(!duration || duration>600)throw new Error('La mezcla debe durar entre un instante y 10 minutos.')
   const create=contextFactory || ((channels,length,rate)=>new (globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext)(channels,length,rate))
   const context=create(2,Math.ceil((duration+tail)*sampleRate),sampleRate)
+  const instruments=await projectInstruments(project,loadInstrument)
   const graph=makeGraph(context,project)
-  scheduleWindow(context,graph,project,assets,0,duration,0)
+  scheduleWindow(context,graph,project,assets,0,duration,0,{instruments})
   try{return await context.startRendering()}finally{graph.dispose()}
 }
 export class StudioAudioEngine {
@@ -134,6 +159,7 @@ export class StudioAudioEngine {
   async play(from=this.position){
     const revision=++this.request,context=this.ensure()
     if(context.state==='suspended')await context.resume()
+    const instruments=await projectInstruments(this.project)
     if(revision!==this.request)return
     this.halt();this.projectDuration=projectDuration(this.project)
     const loop=this.project.loop
@@ -142,7 +168,7 @@ export class StudioAudioEngine {
     const end=loop.enabled?loop.end:this.projectDuration
     this.position=from;this.startedPosition=from;this.startedAt=context.currentTime+.035;this.firstLength=Math.max(.01,end-from)
     this.graph=makeGraph(context,this.project);this.playing=true
-    const schedule=(a,b,at)=>scheduleWindow(context,this.graph,this.project,this.assets,a,b,at,{cache:this.cache,sources:this.sources,metronome:this.metronome})
+    const schedule=(a,b,at)=>scheduleWindow(context,this.graph,this.project,this.assets,a,b,at,{cache:this.cache,sources:this.sources,metronome:this.metronome,instruments})
     schedule(from,end,this.startedAt)
     let next=this.startedAt+this.firstLength
     this.loopTimer=setInterval(()=>{
@@ -154,7 +180,20 @@ export class StudioAudioEngine {
   stop(){this.pause();this.position=0}
   seek(at){this.position=Math.max(0,Math.min(600,at));if(this.playing)return this.play(this.position)}
   setMetronome(enabled){this.metronome=enabled;if(this.playing)return this.play(this.currentPosition())}
-  async preview(trackId,pitch){const context=this.ensure();if(context.state==='suspended')await context.resume();const graph=makeGraph(context,this.project),track=this.project.tracks.find(t=>t.id===trackId);if(!track){graph.dispose();return}const oscillator=context.createOscillator(),gain=context.createGain(),at=context.currentTime;oscillator.type=track.instrument;oscillator.frequency.value=440*2**((pitch-69)/12);gain.gain.setValueAtTime(.12,at);gain.gain.exponentialRampToValueAtTime(.0001,at+.22);oscillator.connect(gain);gain.connect(graph.tracks.get(trackId).input);oscillator.start(at);oscillator.stop(at+.23);oscillator.onended=()=>{oscillator.disconnect();gain.disconnect();graph.dispose()}}
+  async preview(trackId,pitch){
+    const context=this.ensure(),track=this.project.tracks.find(t=>t.id===trackId)
+    if(!track)return
+    if(context.state==='suspended')await context.resume()
+    const buffer=pitchedInstruments.includes(track.instrument)?await instrumentBuffer(track.instrument):null
+    if(context.state==='closed' || !this.project.tracks.some(t=>t.id===trackId))return
+    const graph=makeGraph(context,this.project),at=context.currentTime,input=graph.tracks.get(trackId).input
+    const cleanup=(source,gain)=>{source.onended=()=>{source.disconnect();gain.disconnect();graph.dispose()}}
+    if(buffer){playSample(context,input,buffer,track.instrument,{pitch,velocity:.75},at,0,.45,cleanup);return}
+    const oscillator=context.createOscillator(),gain=context.createGain()
+    oscillator.type=track.instrument;oscillator.frequency.value=440*2**((pitch-69)/12)
+    gain.gain.setValueAtTime(.12,at);gain.gain.exponentialRampToValueAtTime(.0001,at+.22)
+    oscillator.connect(gain);gain.connect(input);cleanup(oscillator,gain);oscillator.start(at);oscillator.stop(at+.23)
+  }
   meters(){
     const peaks=meter=>{const data=new Float32Array(meter.fftSize);meter.getFloatTimeDomainData(data);let peak=0;for(const value of data)peak=Math.max(peak,Math.abs(value));return peak}
     if(!this.graph)return {master:[0,0],tracks:{},spectrum:new Uint8Array(512)}

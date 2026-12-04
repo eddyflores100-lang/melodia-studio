@@ -11,9 +11,10 @@ export default function LibraryAudio({ track, onPlay, lang }) {
   </>
 }
 
-// Vite publishes the original project recordings alongside the console.
+// These are renders of the same acoustic engine available under Create.
+const bankBase=new URL('acoustic/',new URL(import.meta.env.BASE_URL,window.location.href))
 export const recordings = [
-  ['Cumbia',new URL('../../../docs/audio/ejemplo_cumbia.mp3',import.meta.url).href],
-  ['Lo-Fi',new URL('../../../docs/audio/ejemplo_lofi.mp3',import.meta.url).href],
-  ['Synthwave',new URL('../../../docs/audio/ejemplo_synthwave.mp3',import.meta.url).href]
-].map(([title,audio_url])=>({id:'example-'+title,title,audio_url,_audioMime:'audio/mpeg'}))
+  ['Cumbia de patio · flauta y güiro','patio'],
+  ['Pasillo a tres · guitarra','tres'],
+  ['Al caer la tarde · bolero de piano','tarde']
+].map(([title,file])=>({id:'example-'+file,title,audio_url:new URL(file+'.mp3',bankBase).href,_audioMime:'audio/mpeg'}))
