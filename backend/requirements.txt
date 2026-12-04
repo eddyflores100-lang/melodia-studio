@@ -1,5 +1,7 @@
 # MelodIA core backend — CPU-only, no GPU required.
 fastapi>=0.115
+# FastAPI 0.165 calls the pre-1.46 positional get_logger API on every request.
+opentelemetry-api<1.46
 uvicorn[standard]>=0.30
 pydantic>=2.7
 pydantic-settings>=2.3
