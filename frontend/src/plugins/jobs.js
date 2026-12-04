@@ -41,10 +41,10 @@ export async function collectGpu(job,account,{fetcher=fetch,save}={}) {
   const official=pluginFor(job.engine)
   const plugin=!job.plugin_host || official.host===job.plugin_host ? official : account?.plugins?.find(p=>p.id===job.engine && p.host===job.plugin_host)
   if(!plugin)throw new Error('Vuelve a conectar la cuenta propietaria del Space para recuperar el trabajo.')
-  if(job.account && (account?.username!==job.account || !account.token)) throw new Error('Conecta la cuenta '+job.account+' para recuperar el audio.')
-  const headers=auth(job.account ? account.token : null)
   let media=job.plugin_media
   if(!media) {
+    if(job.account && (account?.username!==job.account || !account.token)) throw new Error('Conecta la cuenta '+job.account+' para recuperar el audio.')
+    const headers=auth(job.account ? account.token : null)
     if(!/^[a-zA-Z0-9-]{16,80}$/.test(job.provider_id || ''))throw new Error('Falta el identificador del proveedor.')
     const response=await fetcher(jobEndpoint(plugin)+'/'+job.provider_id,{...timed(600000),headers})
     if(!response.ok){
@@ -72,5 +72,7 @@ export async function collectGpu(job,account,{fetcher=fetch,save}={}) {
   const bytes=new Uint8Array(await blob.slice(0,12).arrayBuffer())
   const head=String.fromCharCode(...bytes)
   if(!(head.startsWith('RIFF') && head.endsWith('WAVE') || /^(ID3|fLaC|OggS)/.test(head) || bytes[0]===255 && (bytes[1]&224)===224))throw new Error('Formato de audio no reconocido.')
-  return {...job,plugin_media:url,status:'completed',stage:'completed',progress:100,audio_url:URL.createObjectURL(blob),_audioMime:blob.type}
+  const mime=head.startsWith('RIFF')?'audio/wav':head.startsWith('fLaC')?'audio/flac':head.startsWith('OggS')?'audio/ogg':'audio/mpeg'
+  const audio=blob.type===mime?blob:blob.slice(0,blob.size,mime)
+  return {...job,plugin_media:url,status:'completed',stage:'completed',progress:100,audio_url:URL.createObjectURL(audio),_audioMime:mime}
 }

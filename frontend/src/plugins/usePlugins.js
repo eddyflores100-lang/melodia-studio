@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {collectGpu,submitGpu} from './jobs.js'
 import {saveLocalTrack,savePendingTrack,loadLocalTracks} from '../localLibrary.js'
-import {ownedPlugins} from './providers.js'
+import {gpuPlugins,ownedPlugins} from './providers.js'
 import {validateMusicKey} from '../vocalClient.js'
 
 export default function usePlugins(onTrack,onError) {
@@ -20,7 +20,7 @@ export default function usePlugins(onTrack,onError) {
   const save=useCallback(async job=>{
     if(forgotten.current.has(job.id))return
     if(job.audio_url)await saveLocalTrack(job)
-    else await savePendingTrack(job)
+    else job=await savePendingTrack(job)
     update(job)
   },[update])
   const observe=useCallback(async(job,account)=>{
@@ -47,7 +47,9 @@ export default function usePlugins(onTrack,onError) {
   useEffect(()=>{
     for(const job of jobs) {
       const account=accounts.find(a=>a.username===job.account)
-      if(job.provider_id && ['queued','paused','downloading'].includes(job.status) && !attempted.current.has(job.id) && (!job.account || account)) {
+      const missingResult=job.status==='completed' && !job.audio_url
+      const publicResult=job.plugin_media && gpuPlugins.some(p=>p.id===job.engine && (!job.plugin_host || job.plugin_host===p.host))
+      if((job.provider_id || job.plugin_media) && (missingResult || ['queued','paused','downloading'].includes(job.status)) && !attempted.current.has(job.id) && (!job.account || account || publicResult)) {
         observe(job,account).catch(e=>onError(e.message))
       }
     }

@@ -1,10 +1,28 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { absUrl, deleteTrack, trackMidiUrl, trackStemUrl } from '../api.js'
 import { coverUrl } from '../cover.js'
 import { listProjects } from '../studio/storage.js'
+import LibraryAudio, { recordings } from './LibraryAudio.jsx'
 import Icon from './Icons.jsx'
 
-export default function Library({ tracks, t, lang, onPlay, onOpenStudio, onSession, onDelete, onRefresh, onResume }) {
+function jobStatus(status,es) {
+  const labels={queued:['En cola','Queued'],paused:['Recuperación pendiente','Recovery pending'],submitting:['Enviando','Submitting'],uncertain:['Envío sin confirmar','Submission unconfirmed'],running:['Procesando','Processing'],rendering:['Generando audio','Rendering audio'],planning:['Planificando','Planning'],downloading:['Descargando audio','Downloading audio'],failed:['Falló','Failed'],completed:['Audio ausente','Audio missing']}
+  return labels[status]?.[es?0:1] || status || (es?'Audio pendiente':'Audio pending')
+}
+function downloadName(track) {
+  const ext={'audio/mpeg':'mp3','audio/mp3':'mp3','audio/ogg':'ogg','audio/flac':'flac','audio/webm':'webm','audio/mp4':'m4a'}[track._audioMime?.split(';')[0]] || 'wav'
+  return (track.title || track.id).replace(/[^\p{L}\p{N} _.-]+/gu,'_').slice(0,100)+'.'+ext
+}
+
+export default function Library({ tracks, t, lang, onOpenJobs, onOpenStudio, onSession, onDelete, onRefresh, onResume }) {
+  const playing=useRef(null)
+  const es=lang==='es'
+  function playAudio(element) {
+    if(playing.current && playing.current!==element)playing.current.pause()
+    playing.current=element
+  }
+  const audioTracks=useMemo(()=>tracks.filter(track=>track.audio_url),[tracks])
+  const jobs=tracks.filter(track=>!track.audio_url)
   const [q, setQ] = useState('')
   const [genre, setGenre] = useState('')
 
@@ -24,18 +42,18 @@ export default function Library({ tracks, t, lang, onPlay, onOpenStudio, onSessi
     setFavorites(ids)
     try { localStorage.setItem('melodia.favorites',JSON.stringify(ids)) } catch {}
   }
-  const genreList = useMemo(() => [...new Set(tracks.map((x) => x.genre).filter(Boolean))], [tracks])
+  const genreList = useMemo(() => [...new Set(audioTracks.map((x) => x.genre).filter(Boolean))], [audioTracks])
 
   const filtered = useMemo(
     () =>
-      tracks.filter((x) => {
+      audioTracks.filter((x) => {
         const okQ = !q || `${x.title} ${x.prompt}`.toLowerCase().includes(q.toLowerCase())
         const okG = !genre || x.genre === genre
         const bpm = Number(x.bpm)
         const okBpm = !range || (bpm >= Number(range.split('-')[0]) && bpm <= Number(range.split('-')[1]))
         return okQ && okG && okBpm && (category !== 'favorites' || favorites.includes(x.id)) && (category !== 'mix' || x._mix)
       }).sort((a,b)=>order === 'bpm' ? (a.bpm||0)-(b.bpm||0) : String(b.created_at||'').localeCompare(a.created_at||'')),
-    [tracks, q, genre, range, order, category, favorites],
+    [audioTracks, q, genre, range, order, category, favorites],
   )
   const totalS = useMemo(() => filtered.reduce((a, x) => a + (x.duration_s || 0), 0), [filtered])
 
@@ -66,7 +84,7 @@ export default function Library({ tracks, t, lang, onPlay, onOpenStudio, onSessi
       <div className="lib-head">
         <h2>{lang==='es'?'Biblioteca & Proyectos DSP':'Library & DSP projects'}</h2>
         <span className="sub">
-          {filtered.length} / {tracks.length} TRACKS
+          {audioTracks.length} {es?'PISTAS CON AUDIO':'AUDIO TRACKS'}
           {totalS > 0 && <> // {Math.floor(totalS / 60)} MIN {String(Math.round(totalS % 60)).padStart(2, '0')} SEG</>}
         </span>
       </div>
@@ -77,15 +95,29 @@ export default function Library({ tracks, t, lang, onPlay, onOpenStudio, onSessi
       <label>{t('genre')}<select value={genre} onChange={e=>setGenre(e.target.value)}><option value="">{t('allGenres')}</option>{genreList.map(g=><option key={g}>{g}</option>)}</select></label>
       <button onClick={()=>{setQ('');setGenre('');setRange('');setCategory('all');setOrder('date')}}>Reset</button>
       </aside><div className="matrix-records"><div className="archive-types">
-        {[['all','Tracks',tracks.length],['mix','Masters',tracks.filter(t=>t._mix).length],['sessions','Sesiones DAW',sessions.length],['favorites','Favoritos',favorites.length]].map(([key,label,count])=><button key={key} aria-pressed={category===key} onClick={()=>setCategory(key)}>{label} <b>{count}</b></button>)}
-      </div>{category==='sessions' ? <div className="session-records">{sessions.filter(p=>p.name.toLowerCase().includes(q.toLowerCase())).map(p=><button key={p.id} onClick={()=>onSession(p.id)}><Icon name="timeline" size={18}/>{p.name}<span>{new Date(p.updatedAt).toLocaleDateString()}</span></button>)}{!sessions.length && <p>Aún no hay sesiones guardadas.</p>}</div>:<>
+        {[['all',es?'Mis pistas':'My tracks',audioTracks.length],['mix','Masters',audioTracks.filter(t=>t._mix).length],['sessions','Sesiones DAW',sessions.length],['favorites','Favoritos',audioTracks.filter(t=>favorites.includes(t.id)).length],['jobs',es?'Trabajos sin audio':'Jobs without audio',jobs.length],['examples',es?'Ejemplos':'Examples',recordings.length]].map(([key,label,count])=><button key={key} aria-pressed={category===key} onClick={()=>setCategory(key)}>{label} <b>{count}</b></button>)}
+      </div>{(category==='examples' || (category==='all' && !audioTracks.length)) && <section className="library-examples">
+        <h3>{es?'Ejemplos del proyecto':'Project examples'}</h3>
+        {recordings.map(track=><article key={track.id}><strong>{track.title}</strong><LibraryAudio track={track} onPlay={playAudio} lang={lang}/></article>)}
+      </section>}
+      {category==='examples' ? null : category==='jobs' ? <section className="library-jobs">
+        {!jobs.length && <p>{es?'No hay trabajos sin audio.':'There are no jobs without audio.'}</p>}
+        {jobs.map(tr=><article key={tr.id}><h3>{tr.title || tr.prompt || tr.id}</h3>
+          <p>{tr.plugin_name || tr.engine} · {jobStatus(tr.status, es)}</p>
+          {tr.error && <p>{tr.error}</p>}
+          {tr._plugin && <button className="btn" onClick={onOpenJobs}>{es?'Ver trabajo en Plugins / GPU':'View GPU job'}</button>}
+          {tr._vocal && tr.provider_id && tr.status!=='failed' && <button className="btn" onClick={()=>onResume(tr)}>{t('resumeSong')}</button>}
+          <button className="btn" onClick={()=>remove(tr.id)}>{t('delete')}</button>
+        </article>)}
+      </section> : category==='sessions' ? <div className="session-records">{sessions.filter(p=>p.name.toLowerCase().includes(q.toLowerCase())).map(p=><button key={p.id} onClick={()=>onSession(p.id)}><Icon name="timeline" size={18}/>{p.name}<span>{new Date(p.updatedAt).toLocaleDateString()}</span></button>)}{!sessions.length && <p>Aún no hay sesiones guardadas.</p>}</div>:<>
       <div className="lib-toolbar">
         <input className="search" placeholder={t('searchPh')} value={q} onChange={(e) => setQ(e.target.value)} />
 
         <button className="btn" onClick={onRefresh}>{t('refresh')}</button>
       </div>
 
-      {filtered.length === 0 && <div className="empty">{t('libraryEmpty')}</div>}
+      {filtered.length === 0 && <div className="empty">{audioTracks.length ? (es?'Ninguna pista coincide con estos filtros.':'No matching tracks.') : (es?'Todavía no hay pistas tuyas con audio guardado en este navegador.':'This browser has no saved audio tracks yet.')}
+        {!!jobs.length && <button className="btn" onClick={()=>setCategory('jobs')}>{es?'Ver trabajos sin audio':'View jobs without audio'} ({jobs.length})</button>}</div>}
 
       <div className="cards-grid">
         {filtered.map((tr) => (
@@ -93,23 +125,15 @@ export default function Library({ tracks, t, lang, onPlay, onOpenStudio, onSessi
             <div className="cover">
               <img src={coverUrl(tr.title || tr.id)} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none' }} />
               {tr.genre && <span className="cover-tag">{tr.genre}</span>}
-              <button
-                className="cover-play"
-                onClick={() => onPlay(tr)}
-                disabled={!tr.audio_url}
-                aria-label={t('play')}
-              >
-                <Icon name="play" size={16} />
-              </button>
             </div>
             <div className="song-body">
               <h3 className="song-title">{tr.title || `#${tr.id.slice(0, 8)}`}</h3>
               <p className="song-sub">{subLine(tr)}</p>
+              <LibraryAudio track={tr} onPlay={playAudio} lang={lang}/>
               <div className="song-actions"><button className="btn" aria-label="Favorito" aria-pressed={favorites.includes(tr.id)} onClick={()=>favorite(tr.id)}>{favorites.includes(tr.id)?'★':'☆'}</button>
-                {tr.audio_url && <button className="btn" onClick={() => onOpenStudio(tr)}>{t('sendStudio')}</button>}
-                {tr._vocal && !tr.audio_url && tr.status !== 'failed' && <button className="btn" onClick={() => onResume(tr)}>{t('resumeSong')}</button>}
+                {tr.audio_url && <button className="btn" onClick={() => {playing.current?.pause();onOpenStudio(tr)}}>{t('sendStudio')}</button>}
                 {tr.audio_url && (
-                  <a className="btn iconbtn" href={absUrl(tr.audio_url)} download aria-label={t('download')} title={t('download')}>
+                  <a className="btn iconbtn" href={absUrl(tr.audio_url)} download={downloadName(tr)} aria-label={t('download')} title={t('download')}>
                     <Icon name="download" size={15} />
                   </a>
                 )}

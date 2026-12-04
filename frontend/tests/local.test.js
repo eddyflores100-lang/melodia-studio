@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import 'fake-indexeddb/auto'
 import { detectGenre, composeLocal, buildPlan, renderPlan } from '../src/localEngine.js'
-import { loadLocalTracks, saveLocalTrack, deleteLocalTrack } from '../src/localLibrary.js'
+import { loadLocalTracks, saveLocalTrack, savePendingTrack, deleteLocalTrack } from '../src/localLibrary.js'
 
 test('genre detection normalizes accents, case and explicit hints', () => {
   assert.equal(detectGenre('CUMBIA ALEGRE'), 'cumbia')
@@ -37,4 +37,18 @@ test('IndexedDB persists audio and deletes it', async () => {
   assert.equal((await (await fetch(saved[0].audio_url)).blob()).size, 44 + 15 * 44100 * 4)
   await deleteLocalTrack(track.id)
   assert.equal((await loadLocalTracks()).length, 0)
+})
+
+test('late job updates cannot erase a saved recording, including after a fresh page load',async()=>{
+  const track=await composeLocal({prompt:'balada',duration_s:15})
+  await saveLocalTrack(track)
+  const restored=await savePendingTrack({...track,status:'queued',audio_url:undefined})
+  assert.equal(restored.status,'completed')
+  const fresh=await import('../src/localLibrary.js?new-page')
+  const [saved]=await fresh.loadLocalTracks()
+  assert.equal(saved._audioMime,'audio/wav')
+  const data=new Uint8Array(await (await fetch(saved.audio_url)).arrayBuffer())
+  assert.equal(String.fromCharCode(...data.slice(8,12)),'WAVE')
+  assert.ok(data.slice(44).some(byte=>byte!==0))
+  await fresh.deleteLocalTrack(saved.id)
 })

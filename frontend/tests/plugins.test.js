@@ -57,10 +57,10 @@ test('account inventory excludes foreign hosts, private and incompatible Spaces'
 })
 test('after SSE completes, retries only download the validated file, without credentials',async()=>{
  const job={engine:'musicgen',account:'owner',provider_id:id,plugin_host:gpuPlugins[2].host,plugin_media:media}
- await assert.rejects(collectGpu(job,{username:'owner',token:'example'},{fetcher:async(url,opts)=>{
+ await assert.rejects(collectGpu(job,null,{fetcher:async(url,opts)=>{
   assert.equal(url,media);assert.equal(opts.headers,undefined);return new Response('invalid')
  }}),/no válido/)
- await assert.rejects(collectGpu({...job,plugin_media:'https://other.example/audio'},null),/Conecta/)
+ await assert.rejects(collectGpu({...job,plugin_media:'https://other.example/audio'},null),/Ruta de audio/)
 })
 
 test('ACE 1.5 text-to-music fills required empty reference and extraction slots',()=>{

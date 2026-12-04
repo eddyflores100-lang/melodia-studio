@@ -49,7 +49,11 @@ export default function App() {
   const refreshLibrary = useCallback(async () => {
     try {
       const saved = await loadLocalTracks()
-      setLibrary((prev) => [...new Map([...saved, ...prev].map((x) => [x.id, x])).values()])
+      setLibrary(prev => {
+        const rows=new Map(saved.map(track=>[track.id,track]))
+        for(const track of prev)if(track.audio_url || !rows.get(track.id)?.audio_url)rows.set(track.id,track)
+        return [...rows.values()]
+      })
     } catch { setStorageError(makeT(localStorage.getItem('melodia.lang') || 'es')('storageError')) }
     try {
       const health = await getHealth()
@@ -109,7 +113,9 @@ export default function App() {
   const onCreated = useCallback((accepted) => {
     if (accepted._local) {
       const save = accepted.audio_url ? saveLocalTrack : savePendingTrack
-      save(accepted).catch(() => setStorageError(t('storageError')))
+      save(accepted).then(persisted=>{
+        if(!accepted.audio_url && persisted?.audio_url)setLibrary(rows=>[persisted,...rows.filter(row=>row.id!==persisted.id)])
+      }).catch(() => setStorageError(t('storageError')))
       if (accepted._vocal) setResumeTrack(['completed','failed'].includes(accepted.status) ? null : accepted)
       // Track del motor local: audio ya listo (Blob WAV), sin polling.
       setLibrary((lib) => [accepted, ...lib.filter((x) => x.id !== accepted.id)])
@@ -230,7 +236,7 @@ export default function App() {
           {tab === 'plugins' && <PluginPanel runtime={plugins} onOpen={openInStudio} onCreate={()=>navigate('create')}/>}
           {tab === 'designs' && <DesignArchive lang={lang} onNavigate={navigate}/>}
           {tab === 'library' && (
-            <Library tracks={library} onSession={id => { setStudioImport({ id: crypto.randomUUID(), sessionId:id }); navigate('studio') }} t={t} lang={lang} onPlay={track => openInStudio(track,true)} onOpenStudio={openInStudio} onDelete={removeTrack} onRefresh={refreshLibrary} onResume={(track) => { setResumeTrack(track); setActive(track); navigate('create') }} />
+            <Library tracks={library} onSession={id => { setStudioImport({ id: crypto.randomUUID(), sessionId:id }); navigate('studio') }} t={t} lang={lang} onOpenJobs={()=>navigate('plugins')} onOpenStudio={openInStudio} onDelete={removeTrack} onRefresh={refreshLibrary} onResume={(track) => { setResumeTrack(track); setActive(track); navigate('create') }} />
           )}
         </div>
 

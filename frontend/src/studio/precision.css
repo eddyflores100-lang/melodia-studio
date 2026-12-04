@@ -112,3 +112,7 @@
 .plugin-panel .field {margin:12px 0}
 .plugin-panel .btn {margin:4px 6px 4px 0}
 @media(max-width:760px){.precision .sb-nav button {min-width:0}.plugin-panel{padding:12px}}
+
+.precision .library audio{width:100%;max-width:420px;height:38px;display:block;margin:6px 0 10px;color-scheme:dark}
+.library-jobs article,.library-examples{padding:12px;background:var(--rack);margin-bottom:6px;border-radius:4px}
+.library-examples h3,.library-jobs h3{margin:0 0 8px}.library-jobs p{overflow-wrap:anywhere}

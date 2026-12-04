@@ -27,17 +27,36 @@ export async function saveLocalTrack(track) {
   await transaction('readwrite', (store) => store.put({ ...track, audio_url: undefined, audio }))
   urls.set(track.id, track.audio_url)
 }
+async function restoreTrack({audio,...track}) {
+  if(!audio?.size)return {...track,audio_url:undefined}
+  let mime=audio.type || track._audioMime
+  if(!mime?.startsWith('audio/')){
+    const bytes=new Uint8Array(await audio.slice(0,12).arrayBuffer())
+    const signature=String.fromCharCode(...bytes)
+    if(signature.startsWith('RIFF') && signature.endsWith('WAVE'))mime='audio/wav'
+    else if(signature.startsWith('ID3') || (bytes[0]===255 && (bytes[1]&224)===224))mime='audio/mpeg'
+    else if(signature.startsWith('fLaC'))mime='audio/flac'
+    else if(signature.startsWith('OggS'))mime='audio/ogg'
+  }
+  if(!urls.has(track.id))urls.set(track.id,URL.createObjectURL(audio.type===mime ? audio : audio.slice(0,audio.size,mime)))
+  return {...track,_audioMime:mime,audio_url:urls.get(track.id)}
+}
 export async function savePendingTrack(track) {
-  // Pending GPU jobs contain no audio and no credential.
   const { credential, providerKey, ...safe } = track
-  await transaction('readwrite', store => store.put({ ...safe, audio_url: undefined, audio: null }))
+  // A second tab or a late progress event can arrive after the audio was saved.
+  // Read and conditionally write in the same IndexedDB transaction.
+  const previous=await transaction('readwrite',store=>{
+    const request=store.get(track.id)
+    request.onsuccess=()=>{
+      if(!request.result?.audio?.size)store.put({...safe,plugin_media:safe.plugin_media || request.result?.plugin_media,audio_url:undefined,audio:null})
+    }
+    return request
+  })
+  return previous?.audio?.size ? restoreTrack(previous) : track
 }
 export async function loadLocalTracks() {
-  const rows = await transaction('readonly', (store) => store.getAll())
-  return rows.sort((a, b) => (b.created_at || '').localeCompare(a.created_at || '')).map(({ audio, ...track }) => {
-    if (audio && !urls.has(track.id)) urls.set(track.id, URL.createObjectURL(audio))
-    return { ...track, audio_url: urls.get(track.id) }
-  })
+  const rows=await transaction('readonly',store=>store.getAll())
+  return Promise.all(rows.sort((a,b)=>(b.created_at || '').localeCompare(a.created_at || '')).map(restoreTrack))
 }
 export async function deleteLocalTrack(id) {
   await transaction('readwrite', (store) => store.delete(id))

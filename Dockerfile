@@ -5,6 +5,8 @@ FROM node:22-alpine AS frontend
 WORKDIR /fe
 COPY frontend/package.json frontend/package-lock.json* ./
 RUN npm ci --no-fund --no-audit
+COPY shared /shared
+COPY docs/audio /docs/audio
 COPY docs/design_stitch /docs/design_stitch
 COPY frontend/ .
 RUN npm run build
