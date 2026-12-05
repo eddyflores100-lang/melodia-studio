@@ -4,11 +4,15 @@ import {once} from 'node:events'
 import assert from 'node:assert/strict'
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5191','--strictPort'],{cwd:new URL('..',import.meta.url),stdio:['ignore','pipe','pipe']})
 const ready=new Promise((resolve,reject)=>{server.stdout.on('data',data=>{if(data.toString().includes('Local:'))resolve()});server.on('exit',code=>reject(Error('Vite exited '+code)))})
+const watchdog=setTimeout(()=>{console.error('Native audio QA exceeded 120 seconds');server.kill();process.exit(1)},120000)
+watchdog.unref()
 const browser=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox','--autoplay-policy=no-user-gesture-required']})
 try{
  await ready
  const page=await browser.newPage({locale:'es-EC'}),errors=[]
  page.on('pageerror',error=>errors.push(error.message))
+ page.on('console',message=>{if(message.type()==='log')console.log(message.text())})
+ page.setDefaultTimeout(10000)
  await page.goto('http://127.0.0.1:5191')
  const metrics=await page.evaluate(async()=>{
   const {renderMix,makeGraph,scheduleWindow,updateGraph}=await import('/src/studio/audioEngine.js')
@@ -21,21 +25,26 @@ try{
    t.pan=i?1:-1;t.reverb=.4;t.depth=.8
   }
   project.tracks[1].muted=true
+  console.log('Checking discrete channels')
   const isolated=await renderMix(project,{}, {scope:'channels',sampleRate:16000,tail:.1})
   ensure(rms(isolated,0)>.01 && rms(isolated,1)<1e-9,'Leak between discrete channels')
   project.tracks[1].muted=false
+  console.log('Checking surround')
   const surround=await renderMix(project,{}, {scope:'surround',sampleRate:16000,tail:.1})
   ensure(surround.numberOfChannels===6,'Invalid surround layout')
   const ctx=new OfflineAudioContext(2,8000,16000),graph=makeGraph(ctx,project)
   project.tracks[0].pan=-.85;project.tracks[1].muted=true
   updateGraph(graph,ctx,project);scheduleWindow(ctx,graph,project,{},0,.5,0)
+  console.log('Checking live panorama')
   const moved=await ctx.startRendering();graph.dispose()
   ensure(rms(moved,0)>2*rms(moved,1),'Pan changes did not reach the room')
   project.tracks[0].output=4
   const wired=new OfflineAudioContext(4,8000,16000);wired.destination.channelCount=4
   const wires=makeGraph(wired,project,{outputs:4});scheduleWindow(wired,wires,project,{},0,.5,0)
+  console.log('Checking hardware output')
   const direct=await wired.startRendering();wires.dispose()
   ensure([0,1,2].every(c=>rms(direct,c)<1e-9)&&rms(direct,3)>.01,'Wrong hardware output')
+  console.log('Checking acoustic recording')
   const response=await fetch('/acoustic/patio.session.gz')
   const session=JSON.parse(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).text())
   const buffer=await renderMix(session,{}, {sampleRate:32000,tail:.5,duration:8})
@@ -43,6 +52,7 @@ try{
   for(let i=0;i<l.length;i++){ensure(Number.isFinite(l[i])&&Number.isFinite(r[i]),'Non-finite output');ll+=l[i]**2;rr+=r[i]**2;lr+=l[i]*r[i]}
   ensure(lr/Math.sqrt(ll*rr)<.99,'Acoustic mix collapsed to mono')
   session.tracks[0].solo=true
+  console.log('Checking acoustic solo')
   const solos=await renderMix(session,{}, {scope:'channels',sampleRate:16000,tail:.2,duration:3})
   ensure(rms(solos,0)>.0001 && session.tracks.slice(1).every((_,i)=>rms(solos,i+1)<1e-9),'Solo did not isolate the acoustic instrument')
   return {hardwareOutput:4,mutedChannelRms:rms(isolated,1),panRatio:rms(moved,0)/rms(moved,1),surroundChannels:surround.numberOfChannels,acousticTracks:session.tracks.length,stereoCorrelation:lr/Math.sqrt(ll*rr)}
@@ -57,4 +67,4 @@ try{
  }
  assert.deepEqual(errors,[])
  console.log('PASS: audio routing, acoustic solo, stereo separation, desktop/mobile mixer')
-}finally{await browser.close();server.kill();await once(server,'exit').catch(()=>{})}
+}finally{clearTimeout(watchdog);await browser.close();if(server.exitCode===null){server.kill();await once(server,'exit').catch(()=>{})}}

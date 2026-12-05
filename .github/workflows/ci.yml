@@ -66,6 +66,7 @@ jobs:
 
   browser-audio:
     name: Native Chromium audio and mixer
+    timeout-minutes: 5
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
