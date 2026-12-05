@@ -147,7 +147,7 @@ export default function Library({ tracks, t, lang, onOpenJobs, onArrangement, on
               <LibraryAudio track={tr} onPlay={playAudio} lang={lang}/>
               <ArrangementActions track={tr} onOpen={track=>{playing.current?.pause();onArrangement(track)}} lang={lang}/>
               <div className="song-actions"><button className="btn" aria-label="Favorito" aria-pressed={favorites.includes(tr.id)} onClick={()=>favorite(tr.id)}>{favorites.includes(tr.id)?'★':'☆'}</button>
-                {tr.audio_url && <button className="btn" onClick={() => {playing.current?.pause();onOpenStudio(tr)}}>{t('sendStudio')}</button>}
+                {tr.audio_url && <button className="btn" onClick={() => {playing.current?.pause();onOpenStudio(tr)}}>{tr.arrangement?(es?'Mezclar por canales':'Mix channels'):t('sendStudio')}</button>}
                 {tr.audio_url && (
                   <a className="btn iconbtn" href={absUrl(tr.audio_url)} download={downloadName(tr)} aria-label={t('download')} title={t('download')}>
                     <Icon name="download" size={15} />

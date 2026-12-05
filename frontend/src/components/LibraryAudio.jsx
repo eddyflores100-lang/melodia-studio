@@ -19,4 +19,4 @@ export const recordings = [
   ['Al caer la tarde · trompeta con sordina','tarde'],
   ['Tras el cierre · jazz de vibráfono','jazz'],
   ['Luz de ventana · balada de cámara','ventana']
-].map(([title,file])=>({id:'example-'+file,title,audio_url:new URL(file+'.mp3?v=3',bankBase).href,sessionUrl:new URL(file+'.session.gz?v=3',bankBase).href,midiUrl:new URL(file+'.mid?v=3',bankBase).href,_audioMime:'audio/mpeg'}))
+].map(([title,file])=>({id:'example-'+file,title,audio_url:new URL(file+'.mp3?v=4',bankBase).href,sessionUrl:new URL(file+'.session.gz?v=4',bankBase).href,midiUrl:new URL(file+'.mid?v=4',bankBase).href,_audioMime:'audio/mpeg'}))

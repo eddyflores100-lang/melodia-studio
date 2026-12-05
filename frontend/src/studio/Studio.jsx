@@ -1,3 +1,4 @@
+import {spreadSession} from '../acoustic/stage.js'
 import React, { useEffect, useRef, useState } from 'react'
 import Icon from '../components/Icons.jsx'
 import { absUrl } from '../api.js'
@@ -102,6 +103,7 @@ export default function Studio({page,onNavigate,visible,lang,importRequest,onExp
       r.start(1000);setRecording(true);recordLimit.current=setTimeout(()=>{if(r.state==='recording')r.stop()},Math.min(600-recordStart.current,600)*1000)
     }catch(cause){stream.current?.getTracks().forEach(t=>t.stop());fail(new Error(cause.name==='NotAllowedError'?'No se concedió permiso al micrófono. Puedes seguir importando audio.':cause.message))}finally{setBusy(false)}
   }
+  const [outputs,setOutputs]=useState(2)
   const [renderProgress, setRenderProgress] = useState('')
   async function render(settings){setRenderProgress('');setRendering(true);setRenderError('');engine.current.pause();try{
     if(!hasAudio(projectRef.current))throw new Error(s('noAudio'))
@@ -115,6 +117,10 @@ export default function Studio({page,onNavigate,visible,lang,importRequest,onExp
     }
     const source=settings.scope==='track'?{...projectRef.current,tracks:projectRef.current.tracks.map(t=>({...t,muted:t.id!==selected.trackId,solo:false}))}:projectRef.current
     const buffer=await renderMix(source,assetsRef.current,settings),encoded=encodeWav(buffer,settings),blob=new Blob([encoded.bytes],{type:'audio/wav'}),title=settings.scope==='track'?`${source.name} · ${track.name}`:source.name
+    if(['channels','surround'].includes(settings.scope)){
+      download(blob,safeName(title)+(settings.scope==='surround'?'-5.1.wav':'-'+buffer.numberOfChannels+'ch.wav'),'audio/wav')
+      closeExport();setNotice('WAV multicanal exportado');return
+    }
     download(blob,`${safeName(title)}.wav`,'audio/wav')
     onExport?.({id:`local-mix-${uid()}`,title,engine:'melodia-console',planner:'user',duration_s:buffer.duration,bpm:source.bpm,created_at:new Date().toISOString(),status:'completed',stage:'completed',progress:100,_local:true,_mix:true,audio_url:URL.createObjectURL(blob),want_loudness:false})
     closeExport();setNotice(s('renderComplete'))
@@ -134,7 +140,7 @@ export default function Studio({page,onNavigate,visible,lang,importRequest,onExp
         {view==='arrange'&&<Timeline project={project} assets={assets} selected={selected} position={position} zoom={zoom} onSelect={select} onSeek={seek} onEdit={change} onCheckpoint={checkpoint} s={s}/>}
         {view==='mixer' && <NowPlaying project={project} assets={assets} meters={meters} position={position} onSeek={seek}><Spectrum values={meters.spectrum}/></NowPlaying>}
         {view==='piano'&&<PianoRoll project={project} track={track} clip={clip} onEdit={change} onCheckpoint={checkpoint} onPreview={(id,pitch)=>engine.current.preview(id,pitch).catch(fail)} s={s}/>}
-        {view !== 'piano' && <Mixer project={project} selected={selected} meters={meters} onSelect={select} onEdit={change} onMaster={patch=>commit(p=>({...p,master:{...p.master,...patch}}))} large={view==='mixer'} s={s}/>}
+        {view !== 'piano' && <Mixer onSpread={()=>commit(spreadSession)} outputs={engine.current.context?.destination.channelCount||outputs} onDetect={()=>{try{const count=engine.current.outputCount();setOutputs(count);setNotice('Salidas disponibles en este navegador: '+count)}catch(cause){fail(cause)}}} project={project} selected={selected} meters={meters} onSelect={select} onEdit={change} onMaster={patch=>commit(p=>({...p,master:{...p.master,...patch}}))} large={view==='mixer'} s={s}/>}
         {!hasAudio(project)&&<div className="daw-empty-session"><Icon name="wave" size={22}/><span>{s('blank')}</span><button type="button" onClick={()=>audioInput.current.click()}>{s('import')}</button></div>}
       </div><Inspector project={project} assets={assets} track={track} clip={clip} onEdit={change} onDeleteTrack={id=>{commit(p=>({...p,tracks:p.tracks.filter(t=>t.id!==id)}));select(null,null)}} s={s}/></div>
     </fieldset>

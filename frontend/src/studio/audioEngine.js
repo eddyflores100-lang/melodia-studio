@@ -1,3 +1,4 @@
+import {directOutput} from '../acoustic/stage.js'
 import {instrumentBuffer,sampledInstruments,pitchedSample} from '../acoustic/bank.js'
 import { audible, clipDuration, projectDuration, dbToGain, validateAsset, uid } from './model.js'
 
@@ -8,10 +9,39 @@ function impulse(context) {
   return result
 }
 const param=(node,value,context,smooth=false)=>smooth?node.setTargetAtTime(value,context.currentTime,.012):node.setValueAtTime(value,context.currentTime)
-export function makeGraph(context,project) {
+function surroundStrip(context,keep,node,bus,track,masterGain){
+  const depth=track.depth??0,pan=track.pan||0,angle=(pan+1)*Math.PI/4
+  const center=(1-Math.min(1,Math.abs(pan)*2))*.62
+  const front=Math.sqrt(1-center*center)*(1-.32*depth)
+  const mono=keep(context.createGain());mono.channelCount=1;mono.channelCountMode='explicit'
+  node.connect(mono)
+  function send(source,channel,amount){
+    const level=keep(context.createGain());level.gain.value=amount*masterGain
+    source.connect(level);level.connect(bus,0,channel)
+  }
+  send(mono,0,front*Math.cos(angle));send(mono,1,front*Math.sin(angle));send(mono,2,center)
+  const sub=keep(context.createBiquadFilter());sub.type='lowpass';sub.frequency.value=85;sub.Q.value=.707
+  mono.connect(sub);send(sub,3,track.instrument==='bass'?.48:.1)
+  for(const [ch,side,time] of [[4,-1,.018],[5,1,.031]]){
+    const wall=keep(context.createDelay(.1)),tone=keep(context.createBiquadFilter())
+    wall.delayTime.value=time*(.7+depth*.6)
+    tone.type='lowpass';tone.frequency.value=5200-depth*2100;tone.Q.value=.5
+    mono.connect(wall);wall.connect(tone)
+    send(tone,ch,(.08+depth*.48+(track.reverb||0)*.35)*Math.sqrt((1+side*pan*.65)/2))
+  }
+}
+export function makeGraph(context,project,{outputs=0,isolated=false,surround=false}={}) {
   const nodes=[],keep=node=>(nodes.push(node),node)
   const input=keep(context.createGain()), compressor=keep(context.createDynamicsCompressor()),master=keep(context.createGain()),analyser=keep(context.createAnalyser())
-  analyser.fftSize=1024;input.connect(compressor);compressor.connect(master);master.connect(analyser);analyser.connect(context.destination)
+  analyser.fftSize=1024;input.connect(compressor);compressor.connect(master);master.connect(analyser);const bus=outputs ? keep(context.createChannelMerger(outputs)) : null
+  if(bus){
+    bus.connect(context.destination)
+    if(!isolated && !surround){
+      const mains=keep(context.createChannelSplitter(2))
+      analyser.connect(mains); mains.connect(bus,0,0)
+      if(outputs>1)mains.connect(bus,1,1)
+    }
+  }else analyser.connect(context.destination)
   const splitter=keep(context.createChannelSplitter(2)),stereo=[keep(context.createAnalyser()),keep(context.createAnalyser())]
   master.connect(splitter);stereo.forEach((meter,i)=>{meter.fftSize=512;splitter.connect(meter,i)})
   const reverb=keep(context.createConvolver()),reverbOut=keep(context.createGain())
@@ -20,7 +50,7 @@ export function makeGraph(context,project) {
   delayFilter.type='lowpass';delayFilter.frequency.value=3500;feedback.gain.value=.28;delayOut.gain.value=.6
   delay.connect(delayFilter);delayFilter.connect(feedback);feedback.connect(delay);delay.connect(delayOut);delayOut.connect(input)
   const tracks=new Map()
-  for(const track of project.tracks){
+  for(const [index,track] of project.tracks.entries()){
     const source=keep(context.createGain()),low=keep(context.createBiquadFilter()),mid=keep(context.createBiquadFilter()),high=keep(context.createBiquadFilter()),pan=keep(context.createStereoPanner()),gain=keep(context.createGain()),meter=keep(context.createAnalyser()),rev=keep(context.createGain()),dly=keep(context.createGain())
     low.type='lowshelf';low.frequency.value=200;mid.type='peaking';mid.frequency.value=1200;mid.Q.value=.8;high.type='highshelf';high.frequency.value=4500;meter.fftSize=512
     const presence = keep(context.createBiquadFilter())
@@ -39,12 +69,37 @@ export function makeGraph(context,project) {
     mid.connect(presence)
     presence.connect(high)
     high.connect(dry)
-    dry.connect(pan)
+    const postEQ=keep(context.createGain())
+    dry.connect(postEQ)
     high.connect(dynamics)
     dynamics.connect(wet)
-    wet.connect(pan)
-    pan.connect(gain);gain.connect(meter);meter.connect(input);gain.connect(rev);rev.connect(reverb);gain.connect(dly);dly.connect(delay)
-    tracks.set(track.id,{input:source,low,mid,presence,high,pan,gain,meter,rev,dly,dynamics,dry,wet})
+    wet.connect(postEQ)
+    const out=isolated?index+1:directOutput(track,index,project.tracks.length,outputs)
+    const roomPaths=[]
+    if(surround){
+      postEQ.connect(gain);gain.connect(meter)
+      surroundStrip(context,keep,meter,bus,track,dbToGain(project.master.gainDb))
+    }else if(out){
+      // Sum this strip to one discrete wire; shared returns would leak across outputs.
+      gain.channelCount=1;gain.channelCountMode='explicit'
+      postEQ.connect(gain);gain.connect(meter);meter.connect(bus,0,out-1)
+    }else{
+      postEQ.connect(pan);pan.connect(gain);gain.connect(meter);meter.connect(input)
+      gain.connect(rev);rev.connect(reverb);gain.connect(dly);dly.connect(delay)
+      if(track.depth>0){
+        const walls=keep(context.createBiquadFilter())
+        walls.type='lowpass';walls.frequency.value=3900;walls.Q.value=.45
+        gain.connect(walls)
+        for(const [seconds,side,amount] of [[.012,-.89,.32],[.023,.87,.25],[.039,-.48,.14],[.052,.54,.095]]){
+          const tap=keep(context.createDelay(.1)),level=keep(context.createGain()),position=keep(context.createStereoPanner())
+          level.channelCount=1;level.channelCountMode='explicit'
+          position.pan.value=side
+          walls.connect(tap);tap.connect(level);level.connect(position);position.connect(input)
+          roomPaths.push({tap,level,seconds,side,amount})
+        }
+      }
+    }
+    tracks.set(track.id,{input:source,low,mid,presence,high,pan,gain,meter,rev,dly,dynamics,dry,wet,roomPaths})
   }
   const graph={input,compressor,master,analyser,stereo,delay,tracks,dispose:()=>nodes.forEach(node=>{try{node.disconnect()}catch{}})}
   updateGraph(graph,context,project)
@@ -59,6 +114,10 @@ export function updateGraph(graph,context,project,smooth=false) {
   for(const track of project.tracks){const channel=graph.tracks.get(track.id);if(!channel)continue
     param(channel.gain.gain,audible(track,project.tracks)?dbToGain(track.gainDb):0,context,smooth)
     param(channel.pan.pan,track.pan,context,smooth)
+    for(const {tap,level,seconds,side,amount} of channel.roomPaths){
+      param(tap.delayTime,seconds*(.72+.52*track.depth+.18*side*track.pan),context,smooth)
+      param(level.gain,amount*track.depth,context,smooth)
+    }
     channel.dynamics.ratio.value = 4
     param(channel.wet.gain, track.channelComp ? 1 : 0, context, smooth)
     param(channel.dry.gain, track.channelComp ? 0 : 1, context, smooth)
@@ -85,7 +144,11 @@ function playSample(context,input,buffer,instrument,note,when,elapsed,length,kee
   const volume=note.velocity*.55
   gain.gain.setValueAtTime(0,when)
   gain.gain.linearRampToValueAtTime(volume,when+Math.min(.004,life/3))
-  gain.gain.setValueAtTime(volume,when+Math.max(life/2,life-.06))
+  if(life>.27 && ['clarinet','trumpet','mutedTrumpet','violin','cello','flute'].includes(instrument)){
+    // A sustained breath or bow grows and releases through the phrase.
+    gain.gain.linearRampToValueAtTime(volume*(1.02+.14*note.velocity),when+life*.42)
+    gain.gain.linearRampToValueAtTime(volume*.82,when+life*.84)
+  }else gain.gain.setValueAtTime(volume,when+Math.max(life/2,life-.06))
   gain.gain.linearRampToValueAtTime(0,when+life)
   source.connect(gain);gain.connect(input);keep(source,gain)
   source.start(when,start/32000+offset);source.stop(when+life)
@@ -128,22 +191,31 @@ export function scheduleWindow(context,graph,project,assets,from,to,when,{cache=
   }}
   return sources
 }
-export async function renderMix(project,assets,{sampleRate=48000,tail=1.5,contextFactory,loadInstrument=instrumentBuffer,duration=projectDuration(project)}={}) {
+export async function renderMix(project,assets,{sampleRate=48000,tail=1.5,contextFactory,loadInstrument=instrumentBuffer,scope='mix',duration=projectDuration(project)}={}) {
   if(!duration || duration>600)throw new Error('La mezcla debe durar entre un instante y 10 minutos.')
   const create=contextFactory || ((channels,length,rate)=>new (globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext)(channels,length,rate))
-  const context=create(2,Math.ceil((duration+tail)*sampleRate),sampleRate)
+  const isolated=scope==='channels',surround=scope==='surround'
+  if(isolated)project={...project,tracks:project.tracks.filter(t=>t.clips.some(c=>c.notes?.length||c.assetId))}
+  const channels=surround?6:isolated?project.tracks.length:2,frames=Math.ceil((duration+tail)*sampleRate)
+  if(!channels || ((isolated||surround) && channels*frames*8>320_000_000))throw new Error('Reduce la duración o la frecuencia para exportar los canales disponibles.')
+  const context=create(channels,frames,sampleRate)
   const instruments=await projectInstruments(project,loadInstrument)
-  const graph=makeGraph(context,project)
+  const graph=makeGraph(context,project,{isolated,surround,outputs:isolated||surround?channels:0})
   scheduleWindow(context,graph,project,assets,0,duration,0,{instruments})
   try{return await context.startRendering()}finally{graph.dispose()}
 }
 export class StudioAudioEngine {
   constructor(){this.context=null;this.graph=null;this.sources=new Set();this.cache=new Map();this.position=0;this.playing=false;this.request=0;this.metronome=false}
   ensure(){if(!this.context){const Context=globalThis.AudioContext || globalThis.webkitAudioContext;if(!Context)throw new Error('Este navegador no admite el motor de audio Web Audio.');this.context=new Context({latencyHint:'interactive'})}return this.context}
+  outputCount(){
+    const destination=this.ensure().destination
+    try {destination.channelCount=Math.min(32,destination.maxChannelCount||2)}catch{}
+    return destination.channelCount
+  }
   async decode(data,name,libraryId){const context=this.ensure(),buffer=await context.decodeAudioData(data.slice(0));return validateAsset({id:uid(),name,libraryId,sampleRate:buffer.sampleRate,channels:Array.from({length:buffer.numberOfChannels},(_,i)=>buffer.getChannelData(i).slice())})}
   setProject(project,assets){
     const old=this.project,at=this.currentPosition()
-    const reschedule=this.playing&&(!old || project.bpm!==old.bpm || project.loop!==old.loop || project.tracks.length!==old.tracks.length || project.tracks.some((t,i)=>t.id!==old.tracks[i]?.id || t.clips!==old.tracks[i]?.clips || t.instrument!==old.tracks[i]?.instrument))
+    const reschedule=this.playing&&(!old || project.bpm!==old.bpm || project.loop!==old.loop || project.tracks.length!==old.tracks.length || project.tracks.some((t,i)=>t.id!==old.tracks[i]?.id || t.clips!==old.tracks[i]?.clips || t.instrument!==old.tracks[i]?.instrument || t.output!==old.tracks[i]?.output || !!t.depth!==!!old.tracks[i]?.depth))
     this.project=project;this.assets=assets
     for(const id of this.cache.keys())if(!assets[id])this.cache.delete(id)
     if(reschedule)return this.play(at)
@@ -167,7 +239,7 @@ export class StudioAudioEngine {
     else if(from>=this.projectDuration)from=0
     const end=loop.enabled?loop.end:this.projectDuration
     this.position=from;this.startedPosition=from;this.startedAt=context.currentTime+.035;this.firstLength=Math.max(.01,end-from)
-    this.graph=makeGraph(context,this.project);this.playing=true
+    this.graph=makeGraph(context,this.project,{outputs:this.outputCount()});this.playing=true
     const schedule=(a,b,at)=>scheduleWindow(context,this.graph,this.project,this.assets,a,b,at,{cache:this.cache,sources:this.sources,metronome:this.metronome,instruments})
     schedule(from,end,this.startedAt)
     let next=this.startedAt+this.firstLength
@@ -186,7 +258,7 @@ export class StudioAudioEngine {
     if(context.state==='suspended')await context.resume()
     const buffer=sampledInstruments.includes(track.instrument)?await instrumentBuffer(track.instrument):null
     if(context.state==='closed' || !this.project.tracks.some(t=>t.id===trackId))return
-    const graph=makeGraph(context,this.project),at=context.currentTime,input=graph.tracks.get(trackId).input
+    const graph=makeGraph(context,this.project,{outputs:this.outputCount()}),at=context.currentTime,input=graph.tracks.get(trackId).input
     const cleanup=(source,gain)=>{source.onended=()=>{source.disconnect();gain.disconnect();graph.dispose()}}
     if(buffer){playSample(context,input,buffer,track.instrument,{pitch,velocity:.75},at,0,.45,cleanup);return}
     const oscillator=context.createOscillator(),gain=context.createGain()

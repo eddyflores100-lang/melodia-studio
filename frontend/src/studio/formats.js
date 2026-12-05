@@ -1,15 +1,22 @@
 import {instruments} from '../acoustic/instruments.js'
 import { clamp } from './model.js'
-export function encodeWav(buffer,{bits=24,normalize=true}={}) {
-  const channels=Array.from({length:Math.min(2,buffer.numberOfChannels)},(_,i)=>buffer.getChannelData(i))
+export function encodeWav(buffer,{bits=24,normalize=true,scope}={}) {
+  const channels=Array.from({length:buffer.numberOfChannels},(_,i)=>buffer.getChannelData(i))
   const width=bits===32?4:bits===24?3:2,frames=buffer.length,rate=buffer.sampleRate
   let peak=0
   for(const channel of channels)for(const value of channel)peak=Math.max(peak,Math.abs(value))
   const gain=normalize&&peak>0?10**(-1/20)/peak:1
-  const bytes=new ArrayBuffer(44+frames*channels.length*width),view=new DataView(bytes)
+  const extended=channels.length>2,header=extended?68:44,dataSize=frames*channels.length*width
+  const bytes=new ArrayBuffer(header+dataSize+(dataSize%2)),view=new DataView(bytes)
   const text=(offset,value)=>[...value].forEach((c,i)=>view.setUint8(offset+i,c.charCodeAt(0)))
-  text(0,'RIFF');view.setUint32(4,bytes.byteLength-8,true);text(8,'WAVE');text(12,'fmt ');view.setUint32(16,16,true);view.setUint16(20,bits===32?3:1,true);view.setUint16(22,channels.length,true);view.setUint32(24,rate,true);view.setUint32(28,rate*channels.length*width,true);view.setUint16(32,channels.length*width,true);view.setUint16(34,width*8,true);text(36,'data');view.setUint32(40,bytes.byteLength-44,true)
-  let offset=44
+  text(0,'RIFF');view.setUint32(4,bytes.byteLength-8,true);text(8,'WAVE');text(12,'fmt ');view.setUint32(16,extended?40:16,true);view.setUint16(20,extended?65534:bits===32?3:1,true);view.setUint16(22,channels.length,true);view.setUint32(24,rate,true);view.setUint32(28,rate*channels.length*width,true);view.setUint16(32,channels.length*width,true);view.setUint16(34,width*8,true);if(extended){
+    view.setUint16(36,22,true);view.setUint16(38,bits,true)
+    // A zero speaker mask preserves track order without assigning surround speaker labels.
+    view.setUint32(40,scope==='surround' && channels.length===6?0x60f:0,true);view.setUint32(44,bits===32?3:1,true)
+    new Uint8Array(bytes,48,12).set([0,0,16,0,128,0,0,170,0,56,155,113])
+  }
+  text(header-8,'data');view.setUint32(header-4,dataSize,true)
+  let offset=header
   for(let i=0;i<frames;i++)for(const channel of channels){
     const value=clamp(channel[i]*gain,-1,1)
     if(width===4){view.setFloat32(offset,channel[i]*gain,true);offset+=4}
@@ -61,7 +68,10 @@ export function encodeArrangementMidi(project){
     const channel=!drum && ch>=9?ch+1:ch
     const name=new TextEncoder().encode(track.name)
     const events=[{tick:0,bytes:[255,3,...variable(name.length),...name]}]
-    if(!drum)events.push({tick:0,bytes:[192+channel,instruments[track.instrument]?.[2]??0]})
+    if(!drum){
+      events.push({tick:0,bytes:[192+channel,instruments[track.instrument]?.[2]??0]},
+        {tick:0,bytes:[176+channel,10,Math.round(((track.pan??0)+1)*63.5)]})
+    }
     for(const clip of track.clips)for(const note of clip.notes||[]){
       if(note.beat>=clip.beats)continue
       const tick=Math.round((clip.start*project.bpm/60+note.beat)*480)

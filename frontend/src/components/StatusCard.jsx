@@ -84,7 +84,7 @@ export default function StatusCard({ track, t, onRetry, onSend, onArrangement, l
       )}
       {track.status === 'completed' && track.audio_url && <audio controls preload="metadata" aria-label={track.title} src={absUrl(track.audio_url)} style={{width:'100%'}}/>}
       <ArrangementActions track={track} onOpen={onArrangement} lang={lang}/>
-      {track.status === 'completed' && track.audio_url && onSend && <button className="btn primary" onClick={onSend}>{t('sendStudio')}</button>}
+      {track.status === 'completed' && track.audio_url && onSend && <button className="btn primary" onClick={onSend}>{track.arrangement?(lang==='en'?'Mix channels':'Mezclar por canales'):t('sendStudio')}</button>}
     </section>
   )
 }

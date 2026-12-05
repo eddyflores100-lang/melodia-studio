@@ -146,6 +146,11 @@ export default function App() {
 
   const openInStudio = useCallback((track, autoplay = false) => {
     if (!track.audio_url) return
+    if(track.arrangement){
+      setStudioImport({id:crypto.randomUUID(),arrangement:track.arrangement})
+      navigate('mixer')
+      return
+    }
     setStudioImport({ id: crypto.randomUUID(), track, autoplay })
     navigate(autoplay ? 'mixer' : 'studio')
   }, [navigate])

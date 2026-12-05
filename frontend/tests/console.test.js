@@ -74,3 +74,35 @@ test('project storage and portable files restore audio, edits and multiple sessi
  assert.throws(()=>deserializeProject('{"format":"other","assets":[]}'),/válido/)
  const corrupted={...asset,channels:[Float32Array.of(NaN)]};assert.throws(()=>validateAsset(corrupted),/dañadas/)
 })
+
+import {directOutput} from '../src/acoustic/stage.js'
+test('automatic output uses one wire per strip on a capable interface and stereo on a phone',()=>{
+ assert.deepEqual([0,1,2,3].map(i=>directOutput({output:'auto'},i,4,8)),[1,2,3,4])
+ assert.equal(directOutput({output:'auto'},2,4,2),0)
+ assert.equal(directOutput({output:2},0,8,2),2)
+ assert.equal(directOutput({output:6},0,8,2),0)
+})
+test('discrete bounce preserves channel order, silence and the WAV extensible header',async()=>{
+ const {project,assets}=fixture()
+ const track=project.tracks[0]
+ project.tracks=[track,{...track,id:uid(),muted:true},{...track,id:uid(),gainDb:-12}]
+ const buffer=await renderMix(project,assets,{scope:'channels',sampleRate:16000,tail:0,contextFactory:(c,l,r)=>new Audio.OfflineAudioContext(c,l,r)})
+ assert.equal(buffer.numberOfChannels,3)
+ assert.ok(rms(buffer,0)>.05);assert.equal(rms(buffer,1),0)
+ assert.ok(Math.abs(rms(buffer,2)/rms(buffer,0)-dbToGain(-12))<.01)
+ for(const bits of [16,24,32]){
+   const wave=new DataView(encodeWav(buffer,{bits,normalize:false}).bytes)
+   assert.equal(wave.getUint16(20,true),65534);assert.equal(wave.getUint16(22,true),3)
+   assert.equal(wave.getUint32(44,true),bits===32?3:1)
+   assert.equal(wave.getUint32(64,true),3*bits/8*buffer.length)
+ }
+})
+
+test('surround bounce labels the six speakers and sends low frequencies to the sub',async()=>{
+ const {project,assets}=fixture(60)
+ const buffer=await renderMix(project,assets,{scope:'surround',sampleRate:16000,tail:.1,contextFactory:(c,l,r)=>new Audio.OfflineAudioContext(c,l,r)})
+ assert.equal(buffer.numberOfChannels,6)
+ for(let ch=0;ch<6;ch++)assert.ok(rms(buffer,ch)>.001)
+ const wav=new DataView(encodeWav(buffer,{scope:'surround',bits:24}).bytes)
+ assert.equal(wav.getUint32(40,true),0x60f)
+})
