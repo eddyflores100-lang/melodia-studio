@@ -58,7 +58,9 @@ try{
   ensure([0,1,2].every(c=>rms(direct,c)<1e-9)&&rms(direct,3)>.01,'Wrong hardware output')
   console.log('Checking acoustic recording')
   const response=await fetch('/acoustic/patio.session.gz')
-  const session=JSON.parse(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).text())
+  const bytes=new Uint8Array(await response.arrayBuffer())
+  const json=bytes[0]===31?await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text():new TextDecoder().decode(bytes)
+  const session=JSON.parse(json)
   const buffer=await renderMix(session,{}, {sampleRate:32000,tail:.5,duration:8})
   const l=buffer.getChannelData(0),r=buffer.getChannelData(1);let ll=0,rr=0,lr=0
   for(let i=0;i<l.length;i++){ensure(Number.isFinite(l[i])&&Number.isFinite(r[i]),'Non-finite output');ll+=l[i]**2;rr+=r[i]**2;lr+=l[i]*r[i]}
