@@ -4,17 +4,28 @@ import {once} from 'node:events'
 import assert from 'node:assert/strict'
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5191','--strictPort'],{cwd:new URL('..',import.meta.url),stdio:['ignore','pipe','pipe']})
 let serverOutput=''
-const ready=new Promise((resolve,reject)=>{server.stdout.on('data',data=>{serverOutput+=data.toString().replace(/\x1b\[[0-9;]*m/g,'');if(serverOutput.includes('Local:'))resolve()});server.on('exit',code=>reject(Error('Vite exited '+code)))})
+for(const stream of [server.stdout,server.stderr])stream.on('data',data=>{serverOutput+=data.toString()})
+async function waitForServer(){
+ for(let attempt=0;attempt<100;attempt++){
+  if(server.exitCode!==null)throw Error('Vite exited '+server.exitCode+' '+serverOutput)
+  try{if((await fetch('http://127.0.0.1:5191')).ok)return}catch{}
+  await new Promise(resolve=>setTimeout(resolve,100))
+ }
+ throw Error('Vite did not become ready: '+serverOutput)
+}
 const watchdog=setTimeout(()=>{console.error('Native audio QA exceeded 120 seconds');server.kill();process.exit(1)},120000)
 watchdog.unref()
 const browser=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox','--autoplay-policy=no-user-gesture-required']})
 try{
- await ready
+ console.log('Chromium launched')
+ await waitForServer()
+ console.log('Vite is ready')
  const page=await browser.newPage({locale:'es-EC'}),errors=[]
  page.on('pageerror',error=>errors.push(error.message))
  page.on('console',message=>{if(message.type()==='log')console.log(message.text())})
  page.setDefaultTimeout(10000)
  await page.goto('http://127.0.0.1:5191')
+ console.log('Application opened')
  const metrics=await page.evaluate(async()=>{
   const {renderMix,makeGraph,scheduleWindow,updateGraph}=await import('/src/studio/audioEngine.js')
   const {newProject,newTrack}=await import('/src/studio/model.js')
