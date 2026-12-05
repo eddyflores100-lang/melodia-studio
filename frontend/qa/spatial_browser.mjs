@@ -3,7 +3,8 @@ import {spawn} from 'node:child_process'
 import {once} from 'node:events'
 import assert from 'node:assert/strict'
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5191','--strictPort'],{cwd:new URL('..',import.meta.url),stdio:['ignore','pipe','pipe']})
-const ready=new Promise((resolve,reject)=>{server.stdout.on('data',data=>{if(data.toString().includes('Local:'))resolve()});server.on('exit',code=>reject(Error('Vite exited '+code)))})
+let serverOutput=''
+const ready=new Promise((resolve,reject)=>{server.stdout.on('data',data=>{serverOutput+=data.toString().replace(/\x1b\[[0-9;]*m/g,'');if(serverOutput.includes('Local:'))resolve()});server.on('exit',code=>reject(Error('Vite exited '+code)))})
 const watchdog=setTimeout(()=>{console.error('Native audio QA exceeded 120 seconds');server.kill();process.exit(1)},120000)
 watchdog.unref()
 const browser=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox','--autoplay-policy=no-user-gesture-required']})
