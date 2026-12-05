@@ -709,3 +709,5 @@ a:hover { opacity: 0.85; }
 .arrangement-controls summary{cursor:pointer;font-weight:600;padding:8px 0}
 .arrangement-controls fieldset{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:12px;border:0;padding:10px 0;margin:0;min-width:0}
 .arrangement-controls input,.arrangement-controls select{width:100%;min-width:0}
+
+.tone-bank button[aria-pressed="true"]{background:var(--accent,#b7a5fb);color:#141019;border-color:currentColor}

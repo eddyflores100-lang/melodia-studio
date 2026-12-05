@@ -1,8 +1,9 @@
+import {instruments} from './instruments.js'
 import samples from './samples.json' with {type:'json'}
 
-export const pitchedInstruments=['piano','guitar','flute','bass']
+export const pitchedInstruments=Object.keys(instruments).filter(id=>instruments[id][2]!==null)
 export const drumPitches=[61,60,82,73,36]
-export const sampledInstruments=[...pitchedInstruments,'percussion']
+export const sampledInstruments=Object.keys(instruments)
 const loaded=new Map()
 export function instrumentBuffer(name){
   if(!Object.hasOwn(samples,name))throw new Error('Instrumento acústico desconocido.')

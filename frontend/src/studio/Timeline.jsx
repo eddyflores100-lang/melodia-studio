@@ -1,3 +1,4 @@
+import {instruments} from '../acoustic/instruments.js'
 import React, { memo, useMemo, useRef } from 'react'
 import { audioPeaks, clamp, clipDuration, projectDuration, snapTime, trimAudio } from './model.js'
 
@@ -37,7 +38,7 @@ export default function Timeline({ project, assets, selected, position, zoom, on
         {project.tracks.map((track,index)=><React.Fragment key={track.id}>
           <div className={'daw-lane-header'+(selected.trackId===track.id?' selected':'')} style={{'--track-color':track.color}} onClick={()=>onSelect(track.id,track.clips[0]?.id)}>
             <span className="daw-track-index">{String(index+1).padStart(2,'0')}</span>
-            <div className="daw-track-label"><b>{track.name}</b><small>{track.type==='midi'?'MIDI':'AUDIO / STEREO'}</small></div>
+            <div className="daw-track-label"><b>{track.name}</b><small>{track.type==='midi'?(instruments[track.instrument]?.[s('guitar')==='Guitar'?1:0]||'MIDI'):'AUDIO / STEREO'}</small></div>
             <div className="daw-track-switches"><button type="button" aria-label={`${s('mute')} ${track.name}`} aria-pressed={track.muted} className={track.muted?'muted':''} onClick={e=>{e.stopPropagation();onEdit(track.id,null,{muted:!track.muted})}}>M</button><button type="button" aria-label={`${s('solo')} ${track.name}`} aria-pressed={track.solo} className={track.solo?'solo':''} onClick={e=>{e.stopPropagation();onEdit(track.id,null,{solo:!track.solo})}}>S</button></div>
           </div>
           <div className={'daw-lane'+(track.muted?' muted-lane':'')} style={{width,backgroundSize:`${bar*pixels}px 100%,${bar*pixels/(project.meter||4)}px 100%`}} onPointerDown={event=>{onSelect(track.id,null);onSeek(clamp((event.clientX-event.currentTarget.getBoundingClientRect().left)/pixels,0,600))}}>

@@ -1,11 +1,10 @@
 import {loadModel} from './melody.js'
-import {acousticPlan,scoreAcoustic} from './arrange.js'
+import {scoreAcoustic} from './arrange.js'
 import {arrangementSession} from './session.js'
 import {mixAcoustic} from './mix.js'
 
-self.onmessage=async({data:{request,bank}})=>{
+self.onmessage=async({data:{request,bank,plan}})=>{
   try {
-    const plan=acousticPlan({...request,duration_s:Math.max(15,Math.min(120,Number(request.duration_s)||45))},crypto.getRandomValues(new Uint32Array(1))[0])
     const model=await loadModel()
     self.postMessage({stage:'planning',progress:30})
     const score=scoreAcoustic(plan,model)

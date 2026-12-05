@@ -197,7 +197,7 @@ test('library displays audio examples and keeps failed jobs out of playable trac
   await click(button('Biblioteca & DSP Matrix'))
   await click(button('Actualizar'))
   assert.equal(document.querySelectorAll('.song-card').length,0)
-  assert.equal(document.querySelectorAll('.library-examples audio[controls]').length,3)
+  assert.equal(document.querySelectorAll('.library-examples audio[controls]').length,5)
   await click([...document.querySelectorAll('.archive-types button')].find(el=>el.textContent.includes('Trabajos sin audio')))
   assert.match(document.querySelector('.library-jobs').textContent,/Cumbia sin resultado.*Falló.*Sin audio del proveedor/)
   assert.equal(document.querySelectorAll('.library-jobs audio').length,0)

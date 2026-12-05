@@ -15,9 +15,11 @@ The melody engine loads the Magenta basic_rnn checkpoint from Google's public mo
 https://github.com/magenta/magenta-js/tree/master/music/checkpoints
 
 Example compositions rendered by MelodIA:
-patio.mp3  — Cumbia de patio; seed 30379; 96 BPM; 27 seconds.
-tres.mp3   — Pasillo a tres; seed 7051; 108 BPM; 26 seconds.
-tarde.mp3  — Al caer la tarde; seed 21904; 84 BPM; 29 seconds.
+patio.mp3 — Cumbia de patio, seed 20418, D major, 102 BPM, 30 seconds.
+tres.mp3 — Pasillo a tres, seed 7813, A minor, 112 BPM, 28 seconds.
+tarde.mp3 — Al caer la tarde, seed 45291, G major, 78 BPM, 35 seconds.
+jazz.mp3 — Tras el cierre, seed 4012, Bb major, 124 BPM, 30 seconds.
+ventana.mp3 — Luz de ventana, seed 9142, F major, 71 BPM, 32 seconds.
 
 Rhythmic performances adapted from the Groove MIDI Dataset (Magenta, Gillick et al.).
 https://magenta.withgoogle.com/datasets/groove
@@ -28,3 +30,5 @@ drummer5/session2/16_latin-ando_125_beat_3-4
 drummer8/session2/25_latin_84_beat_4-4
 drummer1/session3/2_jazz-swing_185_beat_4-4
 drummer8/eval_session/3_soul-groove3_86_beat_4-4
+
+Orchestra edition: trumpet, harmon-muted trumpet, short trombone, clarinet, solo violin, bowed cello section and harp are recordings from VSCO 2 Community Edition. Soft-mallet vibraphone, claves and cowbell are from VCSL. Sources and CC0 license above. Selected pitches and hits were trimmed, level-matched and converted to mono 32 kHz MP3 sample banks.

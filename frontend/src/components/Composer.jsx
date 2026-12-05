@@ -227,7 +227,12 @@ export default function Composer({plugins, publicGpu, openPlugins, page, visible
         {(isVocal || gpuVoice) && <label className="field vocal-lyrics"><span>{t('songLyrics')}</span><textarea rows={6} maxLength={3500} value={form.lyrics} disabled={busy || !!resumeTrack} onChange={e=>set('lyrics',e.target.value)} placeholder={t('lyricsAuto')} /></label>}
 
         {(isVocal || gpuVoice) && <div className="section-tags" aria-label="Estructura de la canción">{['Verso','Coro','Drop','Puente','Outro'].map(section=><button key={section} type="button" disabled={busy || !!resumeTrack} onClick={()=>set('lyrics',(form.lyrics+'\n['+section+']\n').trimStart().slice(0,3500))}>+ [{section}]</button>)}</div>}
-        <div className="tone-bank"><span>{lang === 'es' ? 'Estilo musical & atmósfera' : 'Musical style & atmosphere'}</span><div>{(ensemble?['Cumbia','Pasillo','Bolero','Piano','Guitarra','Flauta']:['Cumbia','Synthwave','Lo-Fi','Rock','Acústico']).map(tag=><button type="button" key={tag} disabled={busy || !!resumeTrack || form.prompt.includes(tag)} onClick={()=>set('prompt',[form.prompt.trim(),tag].filter(Boolean).join(', ').slice(0,2000))}>+ {tag}</button>)}</div></div>
+        {ensemble ? <div className="tone-bank"><span>{lang==='es'?'Formación por género':'Genre ensemble'}</span><div>
+          {['Cumbia','Bolero','Pasillo','Jazz','Balada'].map(name=><button key={name} type="button" aria-pressed={direction.style===name.toLowerCase()} disabled={busy} onClick={()=>{
+            setDirection(d=>({...d,style:name.toLowerCase()}))
+            if(!form.prompt.trim() || /^(cumbia|bolero|pasillo|jazz|balada)$/i.test(form.prompt.trim()))set('prompt',name)
+          }}>{name}</button>)}
+        </div></div> : <div className="tone-bank"><span>{lang === 'es' ? 'Estilo musical & atmósfera' : 'Musical style & atmosphere'}</span><div>{['Cumbia','Synthwave','Lo-Fi','Rock','Acústico'].map(tag=><button type="button" key={tag} disabled={busy || !!resumeTrack || form.prompt.includes(tag)} onClick={()=>set('prompt',[form.prompt.trim(),tag].filter(Boolean).join(', ').slice(0,2000))}>+ {tag}</button>)}</div></div>}
         <div className="prompt-tools">
           <button
             type="button"

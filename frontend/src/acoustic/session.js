@@ -5,7 +5,7 @@ const names={melody:'Melodía',backing:'Acompañamiento',bass:'Contrabajo',drums
 export function arrangementSession(track,plan,score){
   const project={...newProject(),id:'session-'+track.id,name:track.title,bpm:plan.bpm,meter:plan.pattern.beats,tracks:[]}
   const beat=60/plan.bpm
-  for(const [role,name] of Object.entries(names)){
+  for(const [role,name] of [...new Set([...Object.keys(names),...score.map(n=>n.role)])].map(role=>[role,names[role]||role])){
     const notes=score.filter(n=>n.role===role)
     if(!notes.length)continue
     const part={...newTrack(name,project.tracks.length,'midi'),instrument:notes[0].instrument,pan:notes[0].pan,clips:[]}
@@ -18,7 +18,7 @@ export function arrangementSession(track,plan,score){
         part.clips.push(clip)
       }
       const pos=(n.start-clip.start)/beat,length=n.length/beat
-      clip.notes.push({id:uid(),pitch:role==='drums'?drumPitches[n.midi]:n.midi,beat:pos,length,velocity:n.velocity})
+      clip.notes.push({id:uid(),pitch:n.instrument==='percussion'?drumPitches[n.midi]:n.midi,beat:pos,length,velocity:n.velocity})
       clip.beats=Math.max(clip.beats,pos+length)
     }
     project.tracks.push(part)

@@ -2,7 +2,7 @@ import {pitchedSample} from './bank.js'
 import {encodeWav} from '../localEngine.js'
 import samples from './samples.json' with { type: 'json' }
 const rate=32000
-const levels={flute:.37,piano:.52,guitar:.56,bass:.64,percussion:.33}
+const levels={flute:.37,piano:.52,guitar:.56,bass:.64,percussion:.33,trumpet:.46,mutedTrumpet:.51,trombone:.49,clarinet:.50,violin:.47,cello:.42,harp:.49,vibes:.42,claves:.32,cowbell:.32}
 export function mixAcoustic(events,bank,duration,onProgress=()=>{}){
   const frames=Math.round(rate*duration),left=new Float32Array(frames),right=new Float32Array(frames)
   events.forEach((e,idx)=>{

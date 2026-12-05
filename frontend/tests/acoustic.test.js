@@ -37,3 +37,27 @@ test('parts played on the same instrument remain editable and drums use GM chann
  assert.ok(bytes.includes(Buffer.from([0xff,0x58,4,3,2,24,8])))
  assert.ok(bytes.includes(Buffer.from([0x99,82,89])))
 })
+
+import {genreHarmony,seededRandom} from '../src/acoustic/arrange.js'
+import {requiredBanks} from '../src/acoustic/orchestration.js'
+import {gunzipSync} from 'node:zlib'
+import {readFileSync} from 'node:fs'
+test('selecting a new genre overrides old text and changes the band and chord progression',()=>{
+ const plans=['cumbia','bolero','pasillo','jazz','balada'].map(style=>
+   acousticPlan({prompt:'Cumbia',direction:{style,key:'C major'}},17))
+ assert.equal(new Set(plans.map(p=>p.lead)).size,5)
+ assert.equal(new Set(plans.map(p=>JSON.stringify(genreHarmony(p,16,seededRandom(29))))).size,5)
+ for(const p of plans)for(const id of requiredBanks(p))assert.ok(samples[id]?.length,id)
+ assert.ok(!requiredBanks(plans[2]).includes('percussion'))
+ assert.ok(genreHarmony(plans[1],16,seededRandom(29)).some(c=>c.tones.length>=4))
+})
+test('published examples keep each band in its own playable multitrack session',()=>{
+ for(const [file,lead,trackCount] of [['patio','clarinet',8],['tres','violin',6],['tarde','mutedTrumpet',8],['jazz','vibes',7],['ventana','piano',7]]){
+   const read=ext=>readFileSync(new URL('../public/acoustic/'+file+ext,import.meta.url))
+   const session=validateProject(JSON.parse(gunzipSync(read('.session.gz'))),{})
+   assert.equal(session.tracks[0].instrument,lead)
+   assert.equal(session.tracks.length,trackCount)
+   assert.ok(session.tracks.every(t=>t.clips.some(c=>c.notes.length>0)))
+   assert.equal(read('.mid').readUInt16BE(10),1+trackCount)
+ }
+})

@@ -1,3 +1,4 @@
+import {instruments} from '../acoustic/instruments.js'
 import { clamp } from './model.js'
 export function encodeWav(buffer,{bits=24,normalize=true}={}) {
   const channels=Array.from({length:Math.min(2,buffer.numberOfChannels)},(_,i)=>buffer.getChannelData(i))
@@ -53,15 +54,14 @@ export function encodeArrangementMidi(project){
     {tick:0,bytes:[255,81,3,(tempo>>16)&255,(tempo>>8)&255,tempo&255]},
     {tick:0,bytes:[255,88,4,project.meter||4,2,24,8]}
   ])]
-  const programs={piano:0,guitar:24,bass:32,flute:73}
   let melodicChannel=0
   for(const track of tracks){
-    const drum=track.instrument==='percussion'
+    const drum=instruments[track.instrument]?.[2]===null
     const ch=drum?9:(melodicChannel++%15)
     const channel=!drum && ch>=9?ch+1:ch
     const name=new TextEncoder().encode(track.name)
     const events=[{tick:0,bytes:[255,3,...variable(name.length),...name]}]
-    if(!drum)events.push({tick:0,bytes:[192+channel,programs[track.instrument]??0]})
+    if(!drum)events.push({tick:0,bytes:[192+channel,instruments[track.instrument]?.[2]??0]})
     for(const clip of track.clips)for(const note of clip.notes||[]){
       if(note.beat>=clip.beats)continue
       const tick=Math.round((clip.start*project.bpm/60+note.beat)*480)

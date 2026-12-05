@@ -1,3 +1,4 @@
+import {ensembles,addOrchestration} from './orchestration.js'
 import { buildPlan } from '../localEngine.js'
 import grooves from './grooves.json' with {type:'json'}
 import { generatePhrase } from './melody.js'
@@ -16,16 +17,19 @@ const styles={
 const major=[0,2,4,5,7,9,11],minor=[0,2,3,5,7,8,10]
 export function acousticPlan(request,seed){
   const text=(request.genre+' '+request.prompt+' '+(request.mood||'')).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
-  const style=/cumbia|tropical/.test(text)?'cumbia':/pasillo|vals|waltz|3\/4/.test(text)?'pasillo':/bolero|son cubano/.test(text)?'bolero':/jazz|swing|bossa/.test(text)?'jazz':'balada'
+  const detected=/cumbia|tropical/.test(text)?'cumbia':/pasillo|vals|waltz|3\/4/.test(text)?'pasillo':/bolero|son cubano/.test(text)?'bolero':/jazz|swing|bossa/.test(text)?'jazz':'balada'
+  const requestedStyle=request.direction?.style || String(request.genre||'').toLowerCase()
+  const style=Object.hasOwn(ensembles,requestedStyle)?requestedStyle:detected
   const pattern=styles[style]
   const bpmInText=text.match(/\b(\d{2,3})\s*bpm\b/)
   const tempo=Number(request.direction?.tempo || bpmInText?.[1] || request.bpm || pattern.tempo)
   const bpm=Math.max(45,Math.min(190,tempo))
-  const key=request.direction?.key || request.key || (/melancol|trist|intim|minor|menor/.test(text)?'A minor':/brill|alegr|mayor|major/.test(text)?'D major':undefined)
+  const key=request.direction?.key || request.key || (/melancol|trist|intim|minor|menor/.test(text)?'A minor':/brill|alegr|mayor|major/.test(text)?'D major':style==='pasillo'?'A minor':style==='bolero'?'G major':style==='cumbia'?'D major':undefined)
   const plan=buildPlan({...request,seed,bpm,key})
-  const solo=/(?:piano|guitarra|guitar|flauta|flute)\s+sol[oa]|solo\s+(?:de\s+)?(?:piano|guitarra|guitar|flauta|flute)/.test(text)
-  const lead=request.direction?.lead || (/piano/.test(text)?'piano':/flauta|flute|quena/.test(text)?'flute':/guitarra|guitar/.test(text)?'guitar':style==='cumbia'?'flute':style==='jazz'?'piano':'guitar')
-  return {...plan,style,pattern,bpm,lead,solo,groove:Number(request.direction?.groove ?? 75)/100,chords:parseChords(request.direction?.chords),backing:lead==='piano'?'piano':'guitar',noDrums:solo || /sin (?:percusion|bateria)|no drums|without drums/.test(text)}
+  const leadWords={mutedTrumpet:/sordina|muted trumpet/,trumpet:/trompeta|trumpet/,trombone:/trombon/,clarinet:/clarinet/,violin:/violin/,cello:/chelo|cello/,harp:/arpa|harp/,vibes:/vibraf|vibraph/,piano:/piano/,flute:/flauta|flute|quena/,guitar:/guitarra|guitar/}
+  const lead=request.direction?.lead || Object.keys(leadWords).find(k=>leadWords[k].test(text)) || ensembles[style].lead
+  const solo=/\bsolo (?:de |of )?(?:piano|guitar|flauta|flute|violin|clarinet|arpa|harp|trompeta|cello|vibraf)|(?:piano|guitarra|guitar|flauta|flute|violin|clarinete|arpa|trompeta|cello|vibrafono) sol[oa]\b/.test(text)
+  return {...plan,style,pattern,bpm,lead,solo,groove:Number(request.direction?.groove ?? 75)/100,chords:parseChords(request.direction?.chords),backing:ensembles[style].backing,noDrums:solo || /sin (?:percusion|bateria)|no drums|without drums/.test(text)}
 }
 function phraseNotes(tokens) {
   const notes=[]
@@ -39,11 +43,11 @@ function phraseNotes(tokens) {
   return notes
 }
 const pitchClass={C:0,D:2,E:4,F:5,G:7,A:9,B:11}
-const shapes={'':[0,4,7],m:[0,3,7],'7':[0,4,7,10],maj7:[0,4,7,11],m7:[0,3,7,10],dim:[0,3,6],sus4:[0,5,7]}
+const shapes={'':[0,4,7],m:[0,3,7],'7':[0,4,7,10],maj7:[0,4,7,11],m7:[0,3,7,10],dim:[0,3,6],sus4:[0,5,7],'6':[0,4,7,9],m6:[0,3,7,9],dim7:[0,3,6,9],m7b5:[0,3,6,10],add9:[0,4,7,14],maj9:[0,4,7,11,14],m9:[0,3,7,10,14],'9':[0,4,7,10,14],'13':[0,4,7,10,21]}
 export function parseChords(text=''){
   if(!text.trim())return []
   return text.trim().split(/[\s,|]+/).filter(Boolean).map(name=>{
-    const match=/^([A-G])([#b]?)(maj7|m7|m|7|dim|sus4)?$/i.exec(name)
+    const match=/^([A-G])([#b]?)(maj9|maj7|m7b5|dim7|add9|m9|m7|m6|m|13|9|7|6|dim|sus4)?$/i.exec(name)
     if(!match)throw new Error('Acorde desconocido «'+name+'». Prueba Am Dm E7 Am.')
     const root=(pitchClass[match[1].toUpperCase()]+(match[2]==='#'?1:match[2]==='b'?-1:0)+12)%12
     return {root,tones:shapes[(match[3]||'').toLowerCase()].map(i=>(root+i)%12)}
@@ -64,6 +68,30 @@ function voicing(tones,previous){
   const cost=c=>c.reduce((sum,p,i)=>sum+Math.abs(p-(previous[i]??(49+i*4))),0)
   return choices.reduce((best,c)=>cost(c)<cost(best)?c:best)
 }
+export function genreHarmony(plan,count,random){
+  if(plan.chords.length)return Array.from({length:count},(_,n)=>plan.chords[n%plan.chords.length])
+  const minorKey=plan.mode==='min',profile=ensembles[plan.style]
+  const charts=profile[minorKey?'minor':'major']
+  const first=Math.floor(random()*charts.length),offset=(plan.rootPc-(minorKey?9:0)+12)%12
+  const sequence=i=>parseChords(charts[i]).map(c=>({root:(c.root+offset)%12,tones:c.tones.map(pc=>(pc+offset)%12)}))
+  const verse=sequence(first),chorus=sequence((first+1)%charts.length)
+  const tonic=parseChords(minorKey?'Am':'C')[0],dominant=parseChords(minorKey?'E7':'G7')[0]
+  const transpose=c=>({root:(c.root+offset)%12,tones:c.tones.map(p=>(p+offset)%12)})
+  return Array.from({length:count},(_,n)=>{
+    if(n===count-1)return transpose(tonic)
+    if(n===count-2)return transpose(dominant)
+    const section=sectionAt(n,count)
+    return (section==='Estribillo'?chorus:verse)[(n+(section==='Puente'?3:0))%verse.length]
+  })
+}
+// The network supplies contour; the band supplies articulation, pickups and rests.
+const phrasing={
+  cumbia:[[0,.5,1.5,2.75,3.5],[.5,1.25,2,3],[0,.75,1.5,2.5,3.5],[.5,1.5,2.75]],
+  bolero:[[.5,1.75,3],[0,1.5,2.75],[.75,2,3.5],[0,1.25]],
+  pasillo:[[0,.75,1.5,2.5],[0,1,1.5,2],[.5,1.25,2.25],[0,.5,1.5]],
+  jazz:[[0,1+2/3,2.5,3+2/3],[2/3,1.5,2+2/3],[0,1,1+2/3,3],[2/3,2,3+2/3]],
+  balada:[[0,1.5,3],[.5,2],[0,1,2.75],[0,2]]
+}
 export function scoreAcoustic(plan,model){
   const random=seededRandom(plan.seed),pick=values=>values[Math.floor(random()*values.length)]
   const {pattern,bpm,rootPc,lead,style,groove}=plan,bar=pattern.beats,beat=60/bpm
@@ -74,19 +102,17 @@ export function scoreAcoustic(plan,model){
   const line=generatePhrase(model,{primer,steps:bar*16,scale,random})
   const reply=generatePhrase(model,{primer:line.slice(-16),steps:bar*16,scale,random,temperature:1.01})
   const themes=[phraseNotes(line),phraseNotes(reply)]
-  const degrees=pick([[0,3,4,0],[0,5,3,4],[0,3,1,4],[0,2,3,4]])
-  const harmony=Array.from({length:count},(_,i)=>{
-    if(plan.chords.length)return plan.chords[i%plan.chords.length]
-    const d=i===count-1?0:i===count-2?4:degrees[(i+(sectionAt(i,count)==='Puente'?2:0))%4]
-    return {root:(rootPc+scale[d])%12,tones:(style==='jazz'?[0,2,4,6]:[0,2,4]).map(j=>(rootPc+scale[(d+j)%7])%12)}
-  })
+  const harmony=genreHarmony(plan,count,random)
   const events=[],grooveOffset=Math.floor(random()*4)
   let previous=[],phraseBar=0,priorSection=''
   for(let n=0;n<count;n++){
     const section=sectionAt(n,count),last=section==='Cierre',intro=section==='Entrada',bridge=section==='Puente',lift=section==='Estribillo'
     phraseBar=section===priorSection?phraseBar+1:0
     priorSection=section
-    const chord=harmony[n],next=harmony[Math.min(n+1,count-1)],tones=voicing(chord.tones,previous)
+    const chord=harmony[n],next=harmony[Math.min(n+1,count-1)]
+    // Bass carries the root; extended chords leave room between the guide tones.
+    const upper=chord.tones.length>4?[chord.tones[1],chord.tones[3],chord.tones[4]]:chord.tones
+    const tones=voicing(upper,previous)
     previous=tones
     const strength=last?.73:intro?.67:bridge?.68:lift?.98:.84
     function note(role,instrument,midi,pos,length,velocity,pan){
@@ -96,12 +122,13 @@ export function scoreAcoustic(plan,model){
         velocity:Math.min(.98,Math.max(.08,velocity*strength)),pan})
     }
     const backing=plan.solo?lead:plan.backing
-    if(backing!=='flute'){
+    if(!plan.solo || ['piano','guitar','harp','vibes'].includes(lead)){
       const arp=intro||bridge||style==='balada'
       const rhythm=last?[0]:pattern.strum
       rhythm.forEach((pos,k)=>{
         if(bridge && k%2)return
-        const seq=arp&&!last?[tones[(k+(n%2))%tones.length]]:k%2?[...tones].reverse():tones
+        const picking=style==='bolero' && !last
+        const seq=picking?(k%3===0?[tones[0],tones.at(-1)]:[tones[k%tones.length]]):arp&&!last?[tones[(k+(n%2))%tones.length]]:k%2?[...tones].reverse():tones
         seq.forEach((p,j)=>note('backing',backing,p,pos+j*(backing==='guitar'?.032:.011),last?bar:arp?1.3:lift?.44:.72,
           (arp?.56:.46)*(1-.075*j)*(k%2?.88:1),-.34))
       })
@@ -115,32 +142,26 @@ export function scoreAcoustic(plan,model){
         note('bass','bass',pitch,p,last?bar-.15:Math.min(1.4,(rhythm[k+1]??bar)-p)*.86,k===0?.83:.65,-.06)
       })
     }
-    if(!plan.noDrums&&!last&&(!intro||style==='cumbia')){
-      const hits=grooves[style][(n+grooveOffset)%4]
-      for(const [played,drum,v] of hits){
-        if((intro||bridge) && (drum!==2 || v<50))continue
-        const grid=Math.round(played*4)/4,pos=grid+(played-grid)*groove
-        const drumId=style==='cumbia' && drum===2 && Math.floor(pos)%2===1?3:drum
-        note('drums','percussion',drumId,pos,.39,(.24+.60*v/127)*(drum===2?.76:1),drum===2?.45:.14)
-      }
-    }
+    if(!plan.solo)addOrchestration({style,n,section,chord,next,note,groove,hits:grooves[style][(n+grooveOffset)%4],noDrums:plan.noDrums})
     if(last){
       note('melody',lead,near([60+chord.root,72+chord.root],lead==='flute'?77:67),.055,bar*.91,.84,.16)
       continue
     }
     const theme=themes[lift||bridge?1:0],slot=phraseBar%4
     const phrase=theme.filter(m=>Math.floor(m.tick/(bar*4))===slot)
-    phrase.forEach((m,k)=>{
-      const pos=m.tick/4-slot*bar
-      if((intro && pos<bar/2)||(bridge && k%2===1)||(slot===3 && pos>bar-.8))return
-      let pitch=m.midi+origin
+    const rhythm=phrasing[style][(slot+(lift?1:0))%4]
+    const contour=phrase.length?phrase:theme
+    rhythm.forEach((pos,k)=>{
+      if((bridge && k%2===1)||(intro && n>0 && k===0))return
+      const m=contour[Math.min(contour.length-1,Math.floor(k*contour.length/rhythm.length))]
+      let pitch=(m?.midi??(60+scale[(slot+k)%7]))+origin
       if(lift && phraseBar>=4)pitch+=scale[2]
-      const strong=pos===0 || pos===bar-1 || (slot===3 && k===phrase.length-1)
+      const strong=pos===0 || pos===bar-1 || (slot===3 && k===rhythm.length-1)
       const allowed=strong?chord.tones:scale.map(s=>(rootPc+s)%12)
-      const low=lead==='flute'?66:57
+      const low=lead==='flute'?66:lead==='cello'||lead==='trombone'?48:57
       pitch=near(Array.from({length:26},(_,i)=>i+low).filter(p=>allowed.includes(p%12)),pitch+(lead==='flute'?5:0))
-      const breath=k===phrase.length-1?.78:.94
-      note('melody',lead,pitch,pos,Math.min(m.length,bar-pos)*breath,(.71+.16*Math.sin(Math.PI*(k+1)/(phrase.length+1)))*(strong?1.05:.95),.16)
+      const breath=style==='cumbia'?.66:style==='jazz'?.79:k===rhythm.length-1?.87:.97
+      note('melody',lead,pitch,pos,((rhythm[k+1]??bar)-pos)*breath,(.71+.16*Math.sin(Math.PI*(k+1)/(rhythm.length+1)))*(strong?1.05:.95),.16)
     })
   }
   return events.sort((a,b)=>a.start-b.start)
