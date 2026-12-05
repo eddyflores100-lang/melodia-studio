@@ -106,3 +106,43 @@ test('surround bounce labels the six speakers and sends low frequencies to the s
  const wav=new DataView(encodeWav(buffer,{scope:'surround',bits:24}).bytes)
  assert.equal(wav.getUint32(40,true),0x60f)
 })
+
+import {makeGraph,updateGraph,scheduleWindow} from '../src/studio/audioEngine.js'
+test('room and echo preserve the instrument side, with no signal from a muted neighbour',async()=>{
+ const {project,assets}=fixture()
+ const original=project.tracks[0]
+ const left={...original,pan:-.85,depth:.65,reverb:.18,delay:0}
+ const p={...project,tracks:[left,{...original,id:uid(),pan:.85,muted:true}]}
+ const stereo=await offline(p,assets,.25)
+ assert.ok(rms(stereo,0)>rms(stereo,1)*2)
+ assert.ok(stereo.getChannelData(0).every(Number.isFinite))
+ const silent=await offline({...p,tracks:p.tracks.map(t=>({...t,muted:true}))},assets,.25)
+ assert.equal(rms(silent),0)
+ const right=await offline({...p,tracks:[{...left,pan:.85}]},assets,.25)
+ assert.ok(rms(right,1)>rms(right,0)*2)
+})
+test('pan and distance update in the running channel without discarding its effects',async()=>{
+ const {project}=fixture()
+ const context=new Audio.OfflineAudioContext(2,16000,16000),graph=makeGraph(context,project)
+ const stage=graph.tracks.get(project.tracks[0].id).stage
+ updateGraph(graph,context,{...project,tracks:project.tracks.map(t=>({...t,pan:.8,depth:.9,reverb:.4,delay:.2}))})
+ const source=context.createOscillator();source.connect(graph.tracks.get(project.tracks[0].id).input);source.start(0)
+ const buffer=await context.startRendering()
+ assert.ok(rms(buffer,1)>rms(buffer,0)*2)
+ assert.ok(Math.abs(stage.pan.pan.value-.8)<1e-6)
+ assert.ok(stage.reflections.every(({level,position})=>level.gain.value>0 && position.pan.value>0))
+ assert.ok(stage.rev.gain.value>0 && stage.dly.gain.value>0)
+ graph.dispose()
+})
+test('a short guitar note keeps its recorded release and a seek does not replay its attack',async()=>{
+ const project=newProject();const track=newTrack('Guitarra',0,'midi');project.tracks=[track]
+ track.instrument='guitar';track.clips[0].beats=.2;track.clips[0].notes=[{id:uid(),pitch:40,beat:0,length:.2,velocity:.6}]
+ const loader=async()=>{const ctx=new Audio.OfflineAudioContext(1,89600,32000),buffer=ctx.createBuffer(1,89600,32000);buffer.getChannelData(0).set(Float32Array.from({length:89600},(_,i)=>.3*Math.sin(2*Math.PI*220*i/32000)));return buffer}
+ const rendered=await renderMix(project,{}, {sampleRate:16000,tail:.5,loadInstrument:loader,contextFactory:(c,l,r)=>new Audio.OfflineAudioContext(c,l,r)})
+ assert.ok(rms(rendered,0,.17,.25)>.01,'release must remain audible after note off')
+ assert.ok(rms(rendered,0,.45,.59)<1e-8)
+ const context=new Audio.OfflineAudioContext(2,8000,16000),graph=makeGraph(context,project)
+ scheduleWindow(context,graph,project,{},.15,.6,0,{instruments:{guitar:await loader()}})
+ const seeked=await context.startRendering();assert.ok(rms(seeked,0,.01,.08)>.01)
+ graph.dispose()
+})

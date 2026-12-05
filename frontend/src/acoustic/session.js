@@ -7,10 +7,20 @@ export function arrangementSession(track,plan,score){
   const project={...newProject(),id:'session-'+track.id,name:track.title,bpm:plan.bpm,meter:plan.pattern.beats,tracks:[]}
   project.master.gainDb=-7
   const beat=60/plan.bpm
-  for(const [role,name] of [...new Set([...Object.keys(names),...score.map(n=>n.role)])].map(role=>[role,names[role]||role])){
-    const notes=score.filter(n=>n.role===role)
-    if(!notes.length)continue
-    const part={...newTrack(name,project.tracks.length,'midi'),instrument:notes[0].instrument,...placeChannel(notes[0].instrument,notes[0].pan,role),clips:[]}
+  const parts=new Map()
+  // A percussion bank is a storage container, not an instrument channel.
+  const percussionNames=['Bongó grave','Bongó agudo','Shaker','Güiro','Tambor grave']
+  for(const n of score){
+    const key=[n.role,n.instrument,n.instrument==='percussion'?n.midi:''].join(':')
+    if(!parts.has(key))parts.set(key,[])
+    parts.get(key).push(n)
+  }
+  const order=Object.keys(names)
+  const sorted=[...parts.values()].sort((a,b)=>(order.includes(a[0].role)?order.indexOf(a[0].role):99)-(order.includes(b[0].role)?order.indexOf(b[0].role):99))
+  for(const notes of sorted){
+    const first=notes[0],role=first.role
+    const name=role==='drums' && first.instrument==='percussion'?percussionNames[first.midi]:names[role]||role
+    const part={...newTrack(name,project.tracks.length,'midi'),instrument:first.instrument,...placeChannel(first.instrument,first.pan,role),clips:[]}
     let clip,group
     for(const n of notes){
       const block=n.section+'-'+Math.floor(n.bar/4)

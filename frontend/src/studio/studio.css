@@ -118,3 +118,5 @@
 @media (prefers-reduced-motion:reduce){.daw-workspace *{transition:none!important;scroll-behavior:auto!important}}
 
 .daw-routing select{display:block;max-width:100%;min-width:0;background:#201f24;color:#e9e6ea;border:1px solid #56505d;font-size:10px}
+
+.daw-monitor-info{font-size:12px;line-height:1.6;color:#b9bdc9;margin:8px 16px 14px;max-width:80ch}

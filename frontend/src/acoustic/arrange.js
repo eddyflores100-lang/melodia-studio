@@ -94,6 +94,7 @@ const phrasing={
 }
 export function scoreAcoustic(plan,model){
   const random=seededRandom(plan.seed),pick=values=>values[Math.floor(random()*values.length)]
+  const touch=seededRandom(plan.seed^0x7f4a7c15)
   const {pattern,bpm,rootPc,lead,style,groove}=plan,bar=pattern.beats,beat=60/bpm
   const count=Math.max(2,Math.floor((plan.durationS-.35)/(bar*beat)))
   const scale=plan.mode==='min'?minor:major
@@ -117,9 +118,11 @@ export function scoreAcoustic(plan,model){
     const strength=last?.73:intro?.67:bridge?.68:lift?.98:.84
     function note(role,instrument,midi,pos,length,velocity,pan){
       const breath=(Math.sin((n+pos/bar)*Math.PI/2)*.019+(role==='melody'?.018:0))*groove
-      const start=Math.max(0,(n*bar+pos)*beat+breath)
-      events.push({role,section,bar:n,instrument,midi,start,length:Math.max(.055,Math.min(plan.durationS-start,length*beat)),
-        velocity:Math.min(.98,Math.max(.08,velocity*strength)),pan})
+      const drift=(touch()-.5)*(role==='bass'?.008:.016)*groove
+      const start=Math.max(0,(n*bar+pos)*beat+breath+drift)
+      const articulation=1+(touch()-.5)*.12*groove
+      events.push({role,section,bar:n,instrument,midi,start,length:Math.max(.055,Math.min(plan.durationS-start,length*beat*articulation)),
+        velocity:Math.min(.98,Math.max(.08,velocity*strength*(1+(touch()-.5)*.12*groove))),pan})
     }
     const backing=plan.solo?lead:plan.backing
     if(!plan.solo || ['piano','guitar','harp','vibes'].includes(lead)){
