@@ -10,6 +10,7 @@ export const dbLabel = value => value<=-60?'−∞':`${value>0?'+':''}${value.to
 export default function Mixer({ project, selected, meters, onSelect, onEdit, onMaster, s, large=false, outputs=2, onDetect, onSpread }) {
   return <section className={'daw-mixer'+(large?' expanded':'')} aria-label={s('mixer')}>
     <div className="daw-panel-title"><span>SUMMING CONSOLE</span><b>{project.tracks.length} {s('tracks')}</b>{large && <div><button type="button" onClick={onSpread}>Distribuir en escena</button><button type="button" onClick={onDetect}>Detectar salidas de audio</button></div>}</div>
+    {large && <p className="daw-monitor-info">{project.tracks.length} canales de instrumento independientes · {outputs} salidas de audio disponibles. {outputs<=2?'Escucha estéreo con panorama y sala por pista. Exporta stems o WAV multicanal para conservar cada instrumento por separado.':'Las salidas OUT envían cada pista a un canal físico de la interfaz.'}</p>}
     <div className="daw-channel-scroll">
       {project.tracks.map((track,index)=><div key={track.id} className={'daw-channel'+(selected.trackId===track.id?' selected':'')} style={{'--track-color':track.color}}>
         <button type="button" className="daw-channel-name" onClick={()=>onSelect(track.id,track.clips[0]?.id)}><small>CH {String(index+1).padStart(2,'0')}</small><b>{track.name}</b></button>
@@ -23,8 +24,8 @@ export default function Mixer({ project, selected, meters, onSelect, onEdit, onM
         <div className="daw-fader-wrap"><div className="daw-db-scale"><span>+6</span><span>0</span><span>−12</span><span>−24</span><span>−∞</span></div><input className="daw-fader" aria-label={`${s('level')} ${track.name}`} type="range" min={-60} max={6} step={.1} value={track.gainDb} onChange={e=>onEdit(track.id,null,{gainDb:Number(e.target.value)})}/><Level value={meters.tracks[track.id]}/></div>
         <output>{dbLabel(track.gainDb)} <small>dB</small></output><label className="daw-routing">Salida
           <select aria-label={'Salida '+track.name} value={track.output||0} onChange={e=>onEdit(track.id,null,{output:e.target.value==='auto'?'auto':Number(e.target.value)})}>
-            <option value={0}>Master estéreo</option>
-            <option value="auto">{outputs>2 && outputs>=project.tracks.length?'Auto → OUT '+(index+1):'Auto → estéreo'}</option>
+            <option value={0}>Monitor estéreo</option>
+            <option value="auto">{outputs>2 && outputs>=project.tracks.length?'Auto → OUT '+(index+1):'Auto → monitor estéreo'}</option>
             {Array.from({length:outputs},(_,n)=><option key={n} value={n+1}>OUT {n+1}</option>)}
             {track.output>outputs && <option value={track.output}>OUT {track.output} → estéreo</option>}
           </select></label>

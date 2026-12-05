@@ -61,3 +61,12 @@ test('published examples keep each band in its own playable multitrack session',
    assert.equal(read('.mid').readUInt16BE(10),1+trackCount)
  }
 })
+
+test('different percussion instruments in a single role get independent strips and notes',()=>{
+ const score=[0,1,2,3,4].flatMap(midi=>[0,1].map(bar=>({role:'drums',instrument:'percussion',bar,section:'Estrofa',pan:(midi-2)/5,start:bar*2,length:.1,midi,velocity:.7})))
+ const session=validateProject(arrangementSession({id:'split-drums',title:'Percusión'},{bpm:120,pattern:{beats:4}},score),{})
+ assert.equal(session.tracks.length,5)
+ assert.equal(new Set(session.tracks.map(t=>t.name)).size,5)
+ assert.deepEqual(session.tracks.map(t=>t.clips[0].notes[0].pitch),[61,60,82,73,36])
+ assert.ok(session.tracks.every(t=>new Set(t.clips.flatMap(c=>c.notes.map(n=>n.pitch))).size===1))
+})
