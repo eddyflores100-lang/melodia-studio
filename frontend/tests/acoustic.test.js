@@ -70,3 +70,25 @@ test('different percussion instruments in a single role get independent strips a
  assert.deepEqual(session.tracks.map(t=>t.clips[0].notes[0].pitch),[61,60,82,73,36])
  assert.ok(session.tracks.every(t=>new Set(t.clips.flatMap(c=>c.notes.map(n=>n.pitch))).size===1))
 })
+
+import {articulationBank,recordingRegion} from '../src/acoustic/recordings.js'
+import regions from '../src/acoustic/regions.json' with {type:'json'}
+test('short wind and bow notes select recorded articulations with alternating takes',()=>{
+ for(const instrument of ['clarinet','trumpet','violin','flute']){
+  const pitch={clarinet:65,trumpet:67,violin:69,flute:76}[instrument],note={pitch,velocity:.8}
+  const a=recordingRegion(instrument,note,.18,0),b=recordingRegion(instrument,note,.18,1)
+  assert.equal(a.bank,instrument+'-short');assert.equal(a.pitch,pitch);assert.equal(b.pitch,pitch)
+  assert.notEqual(a.start,b.start);assert.equal(a.layer,b.layer)
+ }
+ assert.equal(articulationBank('trombone',1.2),'trombone-sustain')
+ assert.equal(articulationBank('guitar',.1),'guitar')
+})
+test('recorded regions remove measured lead-in without crossing into adjacent recordings',()=>{
+ for(const [bank,rows] of Object.entries(regions))for(const r of rows){
+  assert.ok(r.trim>=0 && r.trim<r.frames,bank)
+  assert.ok(r.gain>0 && r.gain<=2.5,bank)
+  assert.ok(r.frames-r.trim>320,bank)
+ }
+ const clarinet=regions.clarinet
+ assert.ok(clarinet.some(r=>r.trim>1600),'slow wind attacks must be compensated')
+})

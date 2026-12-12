@@ -2,7 +2,9 @@
 // ffmpeg is needed only to encode MP3; the browser app has no native dependency.
 import {OfflineAudioContext} from 'node-web-audio-api'
 import {readFile,writeFile,mkdtemp,rm} from 'node:fs/promises'
-import {gunzipSync} from 'node:zlib'
+import {gunzipSync,gzipSync} from 'node:zlib'
+import {balancePart} from '../src/acoustic/balance.js'
+import {encodeArrangementMidi} from '../src/studio/formats.js'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {execFileSync} from 'node:child_process'
@@ -21,6 +23,9 @@ const scratch=await mkdtemp(join(tmpdir(),'melodia-examples-'))
 try{
  for(const file of ['patio','tres','tarde','jazz','ventana']){
   const project=JSON.parse(gunzipSync(await readFile(new URL(file+'.session.gz',root))))
+  project.tracks=project.tracks.map(balancePart)
+  await writeFile(new URL(file+'.session.gz',root),gzipSync(JSON.stringify(project)))
+  await writeFile(new URL(file+'.mid',root),encodeArrangementMidi(project))
   const buffer=await renderMix(project,{}, {sampleRate:32000,tail:1.5,contextFactory:create,loadInstrument})
   let ll=0,rr=0,lr=0,peak=0
   const l=buffer.getChannelData(0),r=buffer.getChannelData(1)

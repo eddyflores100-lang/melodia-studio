@@ -1,3 +1,4 @@
+import {articulationBank,recordingRegion} from '../acoustic/recordings.js'
 import {releaseTime,envelopePoints,envelopeAt} from '../acoustic/expression.js'
 import {directOutput} from '../acoustic/stage.js'
 import {instrumentBuffer,sampledInstruments,pitchedSample} from '../acoustic/bank.js'
@@ -81,7 +82,10 @@ export function makeGraph(context,project,{outputs=0,isolated=false,surround=fal
     dynamics.release.value = 0.2
     const dry = keep(context.createGain())
     const wet = keep(context.createGain())
-    source.connect(low)
+    const clean=keep(context.createBiquadFilter());clean.type='highpass';clean.Q.value=.707
+    const cutoff={bass:28,guitar:65,piano:55,clarinet:100,flute:150,trumpet:100,mutedTrumpet:150,trombone:65,violin:120,cello:60,harp:80,vibes:100,percussion:35,claves:200,cowbell:150}
+    clean.frequency.value=track.type==='midi'?(cutoff[track.instrument]||10):10
+    source.connect(clean);clean.connect(low)
     low.connect(mid)
     mid.connect(presence)
     presence.connect(high)
@@ -161,17 +165,21 @@ function audioBuffer(context,asset,cache) {
 function fadeValue(clip,at) { return Math.max(0,Math.min(1,clip.fadeIn>0?at/clip.fadeIn:1,clip.fadeOut>0?(clip.duration-at)/clip.fadeOut:1)) }
 async function projectInstruments(project,loader=instrumentBuffer) {
   const names=new Set(project.tracks.filter(track=>sampledInstruments.includes(track.instrument) && track.clips.some(c=>c.notes?.length)).map(t=>t.instrument))
+  for(const track of project.tracks)if(names.has(track.instrument))for(const clip of track.clips)for(const note of clip.notes||[])
+    names.add(articulationBank(track.instrument,note.length*60/project.bpm))
   return Object.fromEntries(await Promise.all([...names].map(async n=>[n,await loader(n)])))
 }
-function playSample(context,input,buffer,instrument,note,when,elapsed,length,keep,hold=length){
-  const [root,,start,size]=pitchedSample(instrument,note.pitch,note.velocity)
+function playSample(context,input,defaultBuffer,instrument,note,when,elapsed,length,keep,hold=length,{buffers={},serial=0}={}){
+  const region=recordingRegion(instrument,note,hold,serial,buffers)
+  const buffer=buffers[region.bank]||defaultBuffer
+  const {pitch:root,start,frames,trim=0,gain:recordingGain=1}=region
   const ratio=instrument==='percussion'?1:2**((note.pitch-root)/12),offset=elapsed*ratio
-  const available=size/32000/ratio,points=envelopePoints(instrument,note.velocity,hold,available)
+  const available=(frames-trim)/32000/ratio,points=envelopePoints(instrument,note.velocity,hold,available)
   const life=Math.min(length,points.at(-1)[0]-elapsed)
   if(life<=0)return
   const source=context.createBufferSource(),gain=context.createGain(),tone=context.createBiquadFilter()
   source.buffer=buffer;source.playbackRate.value=ratio
-  const volume=note.velocity*.55
+  const volume=note.velocity*.55*recordingGain
   tone.type='lowpass';tone.Q.value=.45;tone.frequency.value=Math.min(context.sampleRate*.45,4200+note.velocity*11000)
   gain.gain.setValueAtTime(envelopeAt(points,elapsed)*volume,when)
   for(const [t,value] of points)if(t>elapsed && t<elapsed+life)
@@ -186,23 +194,25 @@ function playSample(context,input,buffer,instrument,note,when,elapsed,length,kee
   }
   source.connect(tone);tone.connect(gain);gain.connect(input)
   keep(source,{disconnect(){gain.disconnect();tone.disconnect()}})
-  source.start(when,start/32000+offset);source.stop(when+life)
+  source.start(when,(start+trim)/32000+offset);source.stop(when+life)
 }
 export function scheduleWindow(context,graph,project,assets,from,to,when,{cache=new Map(),sources=new Set(),metronome=false,instruments={},releaseTail=0}={}) {
   const keep=(source,envelope)=>{sources.add(source);source.onended=()=>{sources.delete(source);source.disconnect();envelope.disconnect()}}
   for(const track of project.tracks){const channel=graph.tracks.get(track.id);if(!channel)continue
+    let serial=0
     for(const clip of track.clips){
       const duration=clipDuration(clip,project.bpm),start=Math.max(from,clip.start),end=Math.min(to,clip.start+duration)
       if(end<=start && !clip.notes)continue
       if(clip.notes){
         for(const note of clip.notes){
+          const take=serial++
           if(note.beat>=clip.beats)continue
           const onset=clip.start+note.beat*60/project.bpm,finish=Math.min(clip.start+duration,onset+note.length*60/project.bpm)
           if(onset>=to)continue
           const a=Math.max(from,onset),b=Math.min(to+releaseTail,finish+(instruments[track.instrument]?releaseTime(track.instrument):0))
           if(b<=a)continue
           if(instruments[track.instrument]){
-            playSample(context,channel.input,instruments[track.instrument],track.instrument,note,when+a-from,a-onset,b-a,keep,finish-onset)
+            playSample(context,channel.input,instruments[track.instrument],track.instrument,note,when+a-from,a-onset,b-a,keep,finish-onset,{buffers:instruments,serial:take})
             continue
           }
           const oscillator=context.createOscillator(),envelope=context.createGain(),t=when+a-from,length=b-a

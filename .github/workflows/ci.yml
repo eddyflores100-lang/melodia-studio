@@ -52,6 +52,13 @@ jobs:
         run: npm ci
         working-directory: frontend
 
+      - name: Install native audio test runtime
+        run: |
+          sudo apt-get update -qq
+          audio_runtime_package=$(apt-cache pkgnames libpipewire-0.3-0 | head -n 1)
+          test -n "$audio_runtime_package"
+          sudo apt-get install -y "$audio_runtime_package"
+
       - name: Test local audio and persistent library
         run: npm test
         working-directory: frontend

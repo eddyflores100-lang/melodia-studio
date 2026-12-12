@@ -7,11 +7,11 @@ export const releaseTime=instrument=>struck.has(instrument)?1.1:releases[instrum
 export function envelopePoints(instrument,velocity,hold,available){
   if(struck.has(instrument))return [[0,0],[Math.min(.002,available/4),1],[Math.max(.002,available-.035),1],[available,0]]
   const end=Math.min(available,hold+releaseTime(instrument))
-  const bowed=['violin','cello'].includes(instrument),wind=['flute','clarinet','trumpet','mutedTrumpet','trombone'].includes(instrument)
-  const attack=Math.min(hold*.2,bowed?.065:wind?.024:.003)
-  const points=[[0,0],[attack,wind||bowed?.86:1]]
-  if(wind||bowed){points.push([hold*.46,1.02+.11*velocity],[hold*.88,.84],[hold,.78])}
-  else points.push([hold,.9])
+  // Dynamics and breath already exist in the recording. Repeated synthetic
+  // swells erased the identity of short winds and bowed notes.
+  const attack=Math.min(.003,hold*.2)
+  const points=[[0,0],[attack,1],[hold,1]]
+  if(end>hold)points.push([hold+(end-hold)*.55,.35])
   points.push([end,0])
   // Short source recordings must fade before the next packed sample begins.
   return points.filter(([t])=>t<end).concat([[end,0]])
