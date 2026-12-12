@@ -1,15 +1,16 @@
 import {instruments} from './instruments.js'
 import samples from './samples.json' with {type:'json'}
+import regions from './regions.json' with {type:'json'}
 
 export const pitchedInstruments=Object.keys(instruments).filter(id=>instruments[id][2]!==null)
 export const drumPitches=[61,60,82,73,36]
 export const sampledInstruments=Object.keys(instruments)
 const loaded=new Map()
 export function instrumentBuffer(name){
-  if(!Object.hasOwn(samples,name))throw new Error('Instrumento acústico desconocido.')
+  if(!Object.hasOwn(regions,name))throw new Error('Instrumento acústico desconocido.')
   if(!loaded.has(name)){
     const promise=(async()=>{
-      const response=await fetch(import.meta.env.BASE_URL+'acoustic/'+name+'.mp3',{signal:AbortSignal.timeout(45000)})
+      const response=await fetch(import.meta.env.BASE_URL+'acoustic/'+name+'.mp3?v=6',{signal:AbortSignal.timeout(45000)})
       if(!response.ok)throw new Error('No se pudo cargar el instrumento '+name+'.')
       const Offline=globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext
       return new Offline(1,1,32000).decodeAudioData(await response.arrayBuffer())

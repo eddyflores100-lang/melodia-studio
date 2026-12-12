@@ -1,3 +1,4 @@
+import {balancePart} from './balance.js'
 import {placeChannel} from './stage.js'
 import {newProject,newTrack,uid} from '../studio/model.js'
 import {drumPitches} from './bank.js'
@@ -33,7 +34,7 @@ export function arrangementSession(track,plan,score){
       clip.notes.push({id:uid(),pitch:n.instrument==='percussion'?drumPitches[n.midi]:n.midi,beat:pos,length,velocity:n.velocity})
       clip.beats=Math.max(clip.beats,pos+length)
     }
-    project.tracks.push(part)
+    project.tracks.push(balancePart(part,project.tracks.length))
   }
   return project
 }

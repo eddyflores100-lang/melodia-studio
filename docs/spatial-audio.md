@@ -55,3 +55,28 @@ Requiere ffmpeg. No usa una cuenta ni consume generación remota.
 
 Estas comprobaciones validan el funcionamiento técnico; la naturalidad
 musical sigue necesitando una evaluación auditiva.
+
+## Ataques y articulaciones grabadas
+
+La revisión de timbre incorpora 162 grabaciones nuevas de notas cortas y
+sostenidas de VSCO 2 CE. Los ataques cortos de clarinete, trompeta, flauta y
+violín usan dos tomas por tono y capa; el trombón usa una grabación sostenida
+cuando la duración lo requiere. Clarinete y sordina tienen más tonos y dos
+capas de dinámica para reducir la transposición de una sola muestra.
+
+`regions.json` registra el inicio audible y la calibración de cada grabación.
+Se elimina el silencio previo, conservando 12 ms antes del ataque, y se retiran
+los crescendos artificiales que se aplicaban a cada nota. El registro del
+solista se limita al rango cubierto por sus grabaciones. Las nuevas sesiones
+sitúan el acompañamiento y las respuestas por debajo del solista.
+
+`python scripts/build-articulations.py` reconstruye las grabaciones desde
+archivos WAV de una revisión fija del repositorio de origen; requiere numpy
+y ffmpeg. `ARTICULATIONS.json` enumera los archivos y la licencia CC0.
+La prueba de audio nativo comprueba que una nota de clarinete de 150 ms suena
+antes de su liberación y que dos notas repetidas usan tomas distintas.
+
+El modo local se identifica como maqueta editable. Genera notas y reproduce
+muestras; la generación de una interpretación completa se realiza en los
+plugins musicales externos. Las métricas de separación y ataque no son una
+medida de calidad musical perceptiva.

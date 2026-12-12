@@ -32,3 +32,10 @@ drummer1/session3/2_jazz-swing_185_beat_4-4
 drummer8/eval_session/3_soul-groove3_86_beat_4-4
 
 Orchestra edition: trumpet, harmon-muted trumpet, short trombone, clarinet, solo violin, bowed cello section and harp are recordings from VSCO 2 Community Edition. Soft-mallet vibraphone, claves and cowbell are from VCSL. Sources and CC0 license above. Selected pitches and hits were trimmed, level-matched and converted to mono 32 kHz MP3 sample banks.
+
+Articulation edition (December 2026): short clarinet, trumpet, solo-violin
+spiccato and flute recordings retain two recorded takes per pitch/layer.
+Long tenor-trombone recordings are used for sustained notes. Exact pinned
+upstream WAV paths are listed in ARTICULATIONS.json (same CC0 source above).
+The playback metadata removes measured lead-in, calibrates the active signal
+level and retains recorded attacks instead of imposing synthetic swells.

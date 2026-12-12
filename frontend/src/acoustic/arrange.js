@@ -162,7 +162,8 @@ export function scoreAcoustic(plan,model){
       const strong=pos===0 || pos===bar-1 || (slot===3 && k===rhythm.length-1)
       const allowed=strong?chord.tones:scale.map(s=>(rootPc+s)%12)
       const low=lead==='flute'?66:lead==='cello'||lead==='trombone'?48:57
-      pitch=near(Array.from({length:26},(_,i)=>i+low).filter(p=>allowed.includes(p%12)),pitch+(lead==='flute'?5:0))
+      const high={trombone:65,cello:64,trumpet:77,mutedTrumpet:81,clarinet:82,flute:88}[lead]??82
+      pitch=near(Array.from({length:Math.max(1,high-low+1)},(_,i)=>i+low).filter(p=>allowed.includes(p%12)),pitch+(lead==='flute'?5:0))
       const breath=style==='cumbia'?.66:style==='jazz'?.79:k===rhythm.length-1?.87:.97
       note('melody',lead,pitch,pos,((rhythm[k+1]??bar)-pos)*breath,(.71+.16*Math.sin(Math.PI*(k+1)/(rhythm.length+1)))*(strong?1.05:.95),.16)
     })
