@@ -23,6 +23,7 @@ const scratch=await mkdtemp(join(tmpdir(),'melodia-examples-'))
 try{
  for(const file of ['patio','tres','tarde','jazz','ventana']){
   const project=JSON.parse(gunzipSync(await readFile(new URL(file+'.session.gz',root))))
+  project.id='session-escena-v6-'+file
   project.tracks=project.tracks.map(balancePart)
   await writeFile(new URL(file+'.session.gz',root),gzipSync(JSON.stringify(project)))
   await writeFile(new URL(file+'.mid',root),encodeArrangementMidi(project))
