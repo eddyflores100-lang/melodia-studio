@@ -1,5 +1,11 @@
 # ♪ MelodIA Studio
 
+**Graba, edita y exporta una sesión multipista desde el navegador.**
+
+[Abre el estudio](https://eddyflores100-lang.github.io/melodia-studio/) y prueba el flujo completo con audio propio: importa un clip, duplica el fragmento en otra pista, ajusta el panorama y exporta tus stems en un ZIP. La edición y exportación no requieren configurar un generador de IA; la voz cantada tiene sus propios requisitos de proveedor y cuota.
+
+Si MelodIA encaja en tu flujo de audio, puedes guardar el proyecto con una estrella o [contarnos qué falla al reproducir tu sesión](https://github.com/eddyflores100-lang/melodia-studio/issues).
+
 [![CI](https://github.com/eddyflores100-lang/melodia-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/eddyflores100-lang/melodia-studio/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://www.python.org/)
